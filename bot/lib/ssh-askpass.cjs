@@ -1,0 +1,1 @@
+process.stdout.write(process.env.GPU_SSH_PASSWORD ?? "");
