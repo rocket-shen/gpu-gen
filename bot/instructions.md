@@ -25,7 +25,7 @@
 | 工具 | 何时 |
 |---|---|
 | `comfy_ping` | 用户问 GPU 是否可用，或失败像是隧道问题。连通性只看它的返回。 |
-| `comfy_models` | 更换 UNET、文本编码器或 VAE 之前，核对真实文件名。 |
+| `comfy_models` | 要改用模板以外的 UNET、文本编码器、VAE 或 LoRA，或要给 Civitai 传 `local_files` 时调用。沿用模板默认且不做检索时可不调用。检索时把 `loras` 放进 `local_files`。 |
 | `recipe_list` | 填表前调用。例外见下文「上一张」。 |
 | `civitai_search` / `civitai_recipes` | 填表前按 Skill `inventory-compatibility` 和 `civitai-fill-table` 做只读检索。不下载。 |
 | `comfy_run` | 用户确认之后调用，并传 `confirmed: true`。宽、高、步数、像素和张数越界时工具直接拒绝。 |

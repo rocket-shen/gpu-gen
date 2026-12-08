@@ -54,7 +54,7 @@ export function redactSecrets(text: string, secrets: string[]): string {
   return out;
 }
 
-function parseEnv(raw: string): Record<string, string> {
+export function parseEnv(raw: string): Record<string, string> {
   const out: Record<string, string> = {};
   const text = raw.replace(/^\uFEFF/, "");
   for (const line of text.split(/\r?\n/)) {

@@ -3,15 +3,13 @@ import * as z from "zod/v4";
 import {
   civitaiGet,
   compactRecipes,
+  familySchema,
   imageSearchParams,
   loadCivitaiAuth,
   publicErrorMessage,
   resolveScope,
   type CivitaiRecipeHit,
-  type ModelFamily,
 } from "../lib/civitai";
-
-const familySchema = z.enum(["qwen-image", "sdxl", "sd15", "flux", "pony", "illustrious", "video"]);
 
 const inputSchema = z.object({
   model_id: z.number().int().positive().optional(),
@@ -48,7 +46,7 @@ export default defineTool({
     }
     const scope = resolveScope({
       workflow: input.workflow,
-      family: input.family as ModelFamily | undefined,
+      family: input.family,
     });
     if (!scope.ok) return fail(scope.message);
     if (!scope.family) {

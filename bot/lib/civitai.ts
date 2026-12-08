@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { redactSecrets } from "./ssh-env";
+import * as z from "zod/v4";
+import { parseEnv, redactSecrets } from "./ssh-env";
 import { WORKFLOW_CATALOG, findWorkflow, type WorkflowEntry } from "./workflows/catalog";
 
 export const MODEL_FAMILIES = [
@@ -15,6 +16,8 @@ export const MODEL_FAMILIES = [
 ] as const;
 
 export type ModelFamily = (typeof MODEL_FAMILIES)[number];
+
+export const familySchema = z.enum(MODEL_FAMILIES);
 
 export type LocalMatchKind = "exact" | "fuzzy" | "missing" | "unchecked";
 
@@ -690,23 +693,4 @@ function isPositiveInt(value: unknown): value is number {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function parseEnv(raw: string): Record<string, string> {
-  const out: Record<string, string> = {};
-  const text = raw.replace(/^\uFEFF/, "");
-  for (const line of text.split(/\r?\n/)) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith("#")) continue;
-    const withoutExport = trimmed.startsWith("export ") ? trimmed.slice("export ".length).trim() : trimmed;
-    const eq = withoutExport.indexOf("=");
-    if (eq <= 0) continue;
-    const key = withoutExport.slice(0, eq).trim();
-    let value = withoutExport.slice(eq + 1).trim();
-    if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
-      value = value.slice(1, -1);
-    }
-    out[key] = value;
-  }
-  return out;
 }

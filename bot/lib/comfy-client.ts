@@ -137,13 +137,15 @@ export async function listLoaderChoices(localBaseUrl: string): Promise<{
   models: string[];
   text_encoders: string[];
   vaes: string[];
+  loras: string[];
 }> {
-  const [models, text_encoders, vaes] = await Promise.all([
+  const [models, text_encoders, vaes, loras] = await Promise.all([
     objectInfoChoices(localBaseUrl, "UNETLoader", "unet_name"),
     objectInfoChoices(localBaseUrl, "CLIPLoader", "clip_name"),
     objectInfoChoices(localBaseUrl, "VAELoader", "vae_name"),
+    loraChoices(localBaseUrl),
   ]);
-  return { models, text_encoders, vaes };
+  return { models, text_encoders, vaes, loras };
 }
 
 export function resolveGraph(prompt: Record<string, PromptNode>): ResolvedGraph {
@@ -291,6 +293,44 @@ function stringInput(node: PromptNode, key: string): string {
 function numberInput(node: PromptNode, key: string): number {
   const value = node.inputs[key];
   return typeof value === "number" ? value : Number(value ?? 0);
+}
+
+async function loraChoices(localBaseUrl: string): Promise<string[]> {
+  let fromNode: string[] = [];
+  try {
+    fromNode = await objectInfoChoices(localBaseUrl, "LoraLoader", "lora_name");
+  } catch {
+    fromNode = [];
+  }
+  if (fromNode.length > 0) return uniqueNames(fromNode);
+  try {
+    return uniqueNames(await modelFolderChoices(localBaseUrl, "loras"));
+  } catch {
+    return uniqueNames(fromNode);
+  }
+}
+
+async function modelFolderChoices(localBaseUrl: string, folder: string): Promise<string[]> {
+  const response = await fetch(`${localBaseUrl}/models/${folder}`, {
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!response.ok) {
+    throw new Error(`ComfyUI /models/${folder} returned HTTP ${response.status}.`);
+  }
+  const data = (await response.json()) as unknown;
+  return Array.isArray(data) ? data.map((item) => String(item)) : [];
+}
+
+function uniqueNames(names: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const name of names) {
+    const trimmed = name.trim();
+    if (!trimmed || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    out.push(trimmed);
+  }
+  return out;
 }
 
 async function objectInfoChoices(localBaseUrl: string, classType: string, inputName: string): Promise<string[]> {

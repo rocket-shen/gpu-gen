@@ -10,7 +10,7 @@ description: 在 recipe_list 之后、填写确认参数表之前，调用 civit
 
 用户要出图，且不是「按上一张参数再跑一次 / 换个种子再来一张」时：
 
-1. 先按 `inventory-compatibility` 核对库存和家族（要写文件名时必须调用 `comfy_models`）。
+1. 先按 `inventory-compatibility` 核对库存和家族。本检索要传 `local_files`（含 `loras`），所以必须调用 `comfy_models`。只沿用模板默认、且不走本检索时，才可以不调用。
 2. 调用 `recipe_list`。
 3. 调用 `civitai_search`。当前工作流传 `workflow: qwen21_uc_t2i`（或 `family: qwen-image`）。`query` 用用户要找的模型、LoRA 或题材短词，不要把整段提示词当查询。需要 LoRA 时 `types` 传 `["LORA"]`，需要底模时传 `["Checkpoint"]`。把第 1 步收集的真实文件名作为 `local_files`。
 4. 只保留 `family` 为 `qwen-image` 且 `adoptable: true` 的版本。对其 `model_version_id` 调用 `civitai_recipes`（同样带上 `workflow` 和 `local_files`）。优先选有本地 exact 或 fuzzy 文件的版本。
