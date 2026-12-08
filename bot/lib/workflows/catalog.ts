@@ -6,6 +6,8 @@ export type WorkflowEntry = {
   kind: WorkflowKind;
   file: string;
   description: string;
+  /** Civitai base-model families this workflow may adopt. */
+  families: readonly string[];
 };
 
 export const WORKFLOW_CATALOG: WorkflowEntry[] = [
@@ -16,6 +18,7 @@ export const WORKFLOW_CATALOG: WorkflowEntry[] = [
     file: "qwen21_uc_t2i.api.json",
     description:
       "Text-to-image with Qwen-Image-2.1-UC. Use when the user wants a new image and has not provided a reference image or inpaint mask.",
+    families: ["qwen-image"],
   },
 ];
 
