@@ -1,6 +1,14 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  assertGenerationSize,
+  assertSteps,
+  modelAcceptsMomLora,
+  MOM_LORA_NAME,
+  MOM_LORA_STRENGTH,
+  promptTriggersMomLora,
+} from "./generation-limits";
 import { findWorkflow, type WorkflowEntry } from "./workflows/catalog";
 
 export type WorkflowInputs = {
@@ -64,6 +72,7 @@ type HistoryEntry = {
 
 const POLL_MS = 1_000;
 const JOB_TIMEOUT_MS = 600_000;
+const HISTORY_RETRY_LIMIT = 3;
 
 export function buildPromptGraph(
   workflowId: string | undefined,
@@ -73,6 +82,7 @@ export function buildPromptGraph(
   prompt: Record<string, PromptNode>;
   seed: number;
   resolved: ResolvedGraph;
+  loraNote: string | null;
 } {
   const workflow = findWorkflow(workflowId);
   const templatePath = join(
@@ -82,30 +92,45 @@ export function buildPromptGraph(
   );
   const prompt = JSON.parse(readFileSync(templatePath, "utf8")) as Record<string, PromptNode>;
   const seed = inputs.seed ?? randomSeed();
-  applyInputs(prompt, { ...inputs, seed });
-  return { workflow, prompt, seed, resolved: resolveGraph(prompt) };
+  const loraNote = applyInputs(prompt, { ...inputs, seed });
+  return { workflow, prompt, seed, resolved: resolveGraph(prompt), loraNote };
 }
 
 export async function runPromptJob(
   localBaseUrl: string,
   prompt: Record<string, PromptNode>,
   outputDir: string,
+  options?: { timeoutMs?: number },
 ): Promise<SavedImage[]> {
   const promptId = await submitPrompt(localBaseUrl, prompt);
-  const entry = await waitForHistory(localBaseUrl, promptId);
-  const images = collectImages(entry);
-  if (images.length === 0) {
-    throw new Error("ComfyUI finished, but no output images were found.");
+  try {
+    const entry = await waitForHistory(
+      localBaseUrl,
+      promptId,
+      options?.timeoutMs ?? JOB_TIMEOUT_MS,
+    );
+    const images = collectImages(entry);
+    if (images.length === 0) {
+      throw new Error("ComfyUI finished, but no output images were found.");
+    }
+    mkdirSync(outputDir, { recursive: true });
+    const saved: SavedImage[] = [];
+    for (const image of images) {
+      const buffer = await downloadImage(localBaseUrl, image);
+      const localPath = join(outputDir, image.filename);
+      writeFileSync(localPath, buffer);
+      saved.push({ filename: image.filename, localPath });
+    }
+    return saved;
+  } catch (error) {
+    const released = await releaseGpuJob(localBaseUrl, promptId);
+    if (error instanceof Error && error.name === "ComfyJobTimeout") {
+      error.message = released
+        ? `${error.message} The job was interrupted and removed from the queue.`
+        : `${error.message} Stopping it and removing it from the queue failed.`;
+    }
+    throw error;
   }
-  mkdirSync(outputDir, { recursive: true });
-  const saved: SavedImage[] = [];
-  for (const image of images) {
-    const buffer = await downloadImage(localBaseUrl, image);
-    const localPath = join(outputDir, image.filename);
-    writeFileSync(localPath, buffer);
-    saved.push({ filename: image.filename, localPath });
-  }
-  return saved;
 }
 
 export async function listLoaderChoices(localBaseUrl: string): Promise<{
@@ -147,7 +172,7 @@ export function resolveGraph(prompt: Record<string, PromptNode>): ResolvedGraph 
   };
 }
 
-function applyInputs(prompt: Record<string, PromptNode>, inputs: WorkflowInputs & { seed: number }): void {
+function applyInputs(prompt: Record<string, PromptNode>, inputs: WorkflowInputs & { seed: number }): string | null {
   const text = findNode(prompt, "TextEncodeQwenImage21");
   text.inputs.prompt = inputs.prompt;
   if (inputs.negativePrompt !== undefined) text.inputs.negative_prompt = inputs.negativePrompt;
@@ -156,11 +181,13 @@ function applyInputs(prompt: Record<string, PromptNode>, inputs: WorkflowInputs 
   const latent = findNode(prompt, "EmptyLatentImage");
   if (inputs.width !== undefined) latent.inputs.width = inputs.width;
   if (inputs.height !== undefined) latent.inputs.height = inputs.height;
+  assertGenerationSize(numberInput(latent, "width"), numberInput(latent, "height"));
 
   const sampler = findNode(prompt, "KSampler");
   sampler.inputs.seed = inputs.seed;
   if (inputs.steps !== undefined) sampler.inputs.steps = inputs.steps;
   if (inputs.cfg !== undefined) sampler.inputs.cfg = inputs.cfg;
+  assertSteps(numberInput(sampler, "steps"));
 
   if (inputs.model) findNode(prompt, "UNETLoader").inputs.unet_name = inputs.model;
 
@@ -170,41 +197,67 @@ function applyInputs(prompt: Record<string, PromptNode>, inputs: WorkflowInputs 
 
   if (inputs.vae) findNode(prompt, "VAELoader").inputs.vae_name = inputs.vae;
 
+  const modelName = stringInput(findNode(prompt, "UNETLoader"), "unet_name");
   const lora = findNode(prompt, "AUSBOSS_NODES_LoraLoader");
-  lora.inputs.loras = JSON.stringify(nextLoras(lora.inputs.loras, inputs));
+  const resolved = nextLoras(inputs, modelName);
+  lora.inputs.loras = JSON.stringify(resolved.loras);
+  return resolved.note;
 }
 
-function nextLoras(raw: unknown, inputs: WorkflowInputs): unknown[] {
-  const current: Array<Record<string, unknown>> = JSON.parse(
-    typeof raw === "string" && raw.trim() ? raw : "[]",
-  );
-  if (inputs.disableLora) return [];
+function nextLoras(
+  inputs: WorkflowInputs,
+  modelName: string,
+): { loras: unknown[]; note: string | null } {
+  if (inputs.disableLora) return { loras: [], note: null };
   if (inputs.loras && inputs.loras.length > 0) {
-    return inputs.loras.map((lora, i) => ({
-      id: `lora${i + 1}`,
-      name: lora.name,
-      strength: lora.strength,
-      strength_clip: lora.strengthClip ?? lora.strength,
-      enabled: true,
-      triggers: "",
-    }));
+    return {
+      loras: inputs.loras.map((lora, i) => ({
+        id: `lora${i + 1}`,
+        name: lora.name,
+        strength: lora.strength,
+        strength_clip: lora.strengthClip ?? lora.strength,
+        enabled: true,
+        triggers: "",
+      })),
+      note: null,
+    };
   }
-  const item = current[0] ?? {
-    id: "lora1",
-    name: "",
-    strength: 0.8,
-    strength_clip: 0.8,
-    enabled: true,
-    triggers: "",
+  if (inputs.lora) {
+    const strength = inputs.loraStrength ?? 0.8;
+    return {
+      loras: [
+        {
+          id: "lora1",
+          name: inputs.lora,
+          strength,
+          strength_clip: strength,
+          enabled: true,
+          triggers: "",
+        },
+      ],
+      note: null,
+    };
+  }
+  if (!promptTriggersMomLora(inputs.prompt)) return { loras: [], note: null };
+  if (!modelAcceptsMomLora(modelName)) {
+    return {
+      loras: [],
+      note: `Skipped ${MOM_LORA_NAME} because the base model is not Qwen-Image-2.1.`,
+    };
+  }
+  return {
+    loras: [
+      {
+        id: "lora1",
+        name: MOM_LORA_NAME,
+        strength: MOM_LORA_STRENGTH,
+        strength_clip: MOM_LORA_STRENGTH,
+        enabled: true,
+        triggers: "",
+      },
+    ],
+    note: `Added ${MOM_LORA_NAME} at strength ${MOM_LORA_STRENGTH} because the prompt contains the word mom.`,
   };
-  if (inputs.lora) item.name = inputs.lora;
-  if (inputs.loraStrength !== undefined) {
-    item.strength = inputs.loraStrength;
-    item.strength_clip = inputs.loraStrength;
-  }
-  item.enabled = true;
-  if (!item.name) return [];
-  return [item];
 }
 
 function parseSavedLoras(raw: unknown): SavedLoraRef[] {
@@ -264,42 +317,123 @@ async function submitPrompt(
     body: JSON.stringify({ prompt, client_id: "gpu-gen" }),
     signal: AbortSignal.timeout(30_000),
   });
-  const body = (await response.json()) as {
-    prompt_id?: string;
-    node_errors?: Record<string, unknown>;
-    error?: unknown;
-  };
-  const nodeErrors = body.node_errors ?? {};
+  const body = asRecord(await readJsonBody(response, "ComfyUI /prompt"));
+  const nodeErrors = asRecord(body.node_errors);
   if (!response.ok || Object.keys(nodeErrors).length > 0) {
     throw new Error(
-      `ComfyUI rejected the prompt: ${JSON.stringify(body.error ?? (Object.keys(nodeErrors).length > 0 ? nodeErrors : body))}`,
+      `ComfyUI rejected the prompt (HTTP ${response.status}): ${JSON.stringify(body.error ?? (Object.keys(nodeErrors).length > 0 ? nodeErrors : body))}`,
     );
   }
-  if (!body.prompt_id) throw new Error("ComfyUI did not return a prompt_id.");
+  if (typeof body.prompt_id !== "string" || !body.prompt_id) {
+    throw new Error("ComfyUI did not return a prompt_id.");
+  }
   return body.prompt_id;
 }
 
-async function waitForHistory(localBaseUrl: string, promptId: string): Promise<HistoryEntry> {
+type HistoryRead =
+  | { kind: "pending" }
+  | { kind: "done"; entry: HistoryEntry }
+  | { kind: "terminal"; message: string }
+  | { kind: "retry"; message: string };
+
+async function waitForHistory(
+  localBaseUrl: string,
+  promptId: string,
+  timeoutMs: number,
+): Promise<HistoryEntry> {
   const started = Date.now();
-  while (Date.now() - started < JOB_TIMEOUT_MS) {
-    const response = await fetch(`${localBaseUrl}/history/${promptId}`, {
-      signal: AbortSignal.timeout(8_000),
-    });
-    if (!response.ok) {
-      throw new Error(`ComfyUI /history returned HTTP ${response.status}.`);
-    }
-    const data = (await response.json()) as Record<string, HistoryEntry>;
-    const entry = data[promptId];
-    if (entry?.status?.status_str === "error") {
-      throw new Error(`ComfyUI job failed: ${JSON.stringify(entry.status.messages ?? entry.status)}`);
-    }
-    if (entry && collectImages(entry).length > 0) return entry;
-    if (entry?.status?.completed && collectImages(entry).length === 0) {
-      throw new Error("ComfyUI marked the job completed, but no images were produced.");
+  let failures = 0;
+  while (Date.now() - started < timeoutMs) {
+    const read = await readHistoryEntry(localBaseUrl, promptId);
+    if (read.kind === "done") return read.entry;
+    if (read.kind === "terminal") throw new Error(read.message);
+    if (read.kind === "retry") {
+      failures += 1;
+      if (failures >= HISTORY_RETRY_LIMIT) {
+        throw new Error(
+          `ComfyUI /history failed ${failures} times. Last error: ${read.message}`,
+        );
+      }
+    } else {
+      failures = 0;
     }
     await delay(POLL_MS);
   }
-  throw new Error(`Timed out waiting for ComfyUI job ${promptId}.`);
+  const error = new Error(`Timed out waiting for ComfyUI job ${promptId}.`);
+  error.name = "ComfyJobTimeout";
+  throw error;
+}
+
+async function readHistoryEntry(localBaseUrl: string, promptId: string): Promise<HistoryRead> {
+  try {
+    const response = await fetch(`${localBaseUrl}/history/${promptId}`, {
+      signal: AbortSignal.timeout(8_000),
+    });
+    const body = await readJsonBody(response, "ComfyUI /history");
+    if (!response.ok) {
+      return { kind: "retry", message: `ComfyUI /history returned HTTP ${response.status}.` };
+    }
+    const data = asRecord(body);
+    const entry = data[promptId];
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) return { kind: "pending" };
+    const history = entry as HistoryEntry;
+    if (history.status?.status_str === "error") {
+      return {
+        kind: "terminal",
+        message: `ComfyUI job failed: ${JSON.stringify(history.status.messages ?? history.status)}`,
+      };
+    }
+    if (collectImages(history).length > 0) return { kind: "done", entry: history };
+    if (history.status?.completed) {
+      return {
+        kind: "terminal",
+        message: "ComfyUI marked the job completed, but no images were produced.",
+      };
+    }
+    return { kind: "pending" };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return { kind: "retry", message };
+  }
+}
+
+async function releaseGpuJob(localBaseUrl: string, promptId: string): Promise<boolean> {
+  const deleted = await postIgnore(`${localBaseUrl}/queue`, { delete: [promptId] });
+  const interrupted =
+    (await postIgnore(`${localBaseUrl}/interrupt`, { prompt_id: promptId })) ||
+    (await postIgnore(`${localBaseUrl}/interrupt`, {}));
+  return deleted || interrupted;
+}
+
+async function postIgnore(url: string, body: unknown): Promise<boolean> {
+  try {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(8_000),
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
+async function readJsonBody(response: Response, label: string): Promise<unknown> {
+  const text = await response.text();
+  if (!text.trim()) return {};
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    const snippet = text.replace(/\s+/g, " ").trim().slice(0, 300);
+    throw new Error(`${label} returned HTTP ${response.status} with a non-JSON body: ${snippet}`);
+  }
+}
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
 }
 
 function collectImages(entry: HistoryEntry): Array<{ filename: string; subfolder: string; type: string }> {

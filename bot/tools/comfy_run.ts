@@ -3,79 +3,112 @@ import { defineTool } from "@grok/agent-sdk/tools";
 import * as z from "zod/v4";
 import { loadSshEnv, redactSecrets } from "../lib/ssh-env";
 import { ensureComfyTunnel } from "../lib/comfy-tunnel";
-import { buildPromptGraph, runPromptJob } from "../lib/comfy-client";
+import { buildPromptGraph, runPromptJob, type SavedImage } from "../lib/comfy-client";
+import {
+  batchSchema,
+  DEFAULT_SIDE,
+  MAX_BATCH,
+  MAX_PIXELS,
+  MAX_SIDE,
+  MAX_STEPS,
+  pixelCapMessage,
+  sideSchema,
+  stepsSchema,
+} from "../lib/generation-limits";
 
-const inputSchema = z.object({
-  prompt: z.string().min(1),
-  workflow: z.string().min(1).optional(),
-  negative_prompt: z.string().optional(),
-  width: z.number().int().positive().optional(),
-  height: z.number().int().positive().optional(),
-  seed: z.number().int().nonnegative().optional(),
-  steps: z.number().int().positive().optional(),
-  cfg: z.number().positive().optional(),
-  model: z.string().min(1).optional(),
-  text_encoder: z.string().min(1).optional(),
-  text_encoder_type: z.string().min(1).optional(),
-  text_encoder_resolution: z.number().int().positive().optional(),
-  vae: z.string().min(1).optional(),
-  lora: z.string().min(1).optional(),
-  lora_strength: z.number().optional(),
-  loras: z
-    .array(
-      z.object({
-        name: z.string().min(1),
-        strength: z.number(),
-        strength_clip: z.number().optional(),
-      }),
-    )
-    .optional(),
-  disable_lora: z.boolean().optional(),
-});
+const inputSchema = z
+  .object({
+    prompt: z.string().min(1),
+    workflow: z.string().min(1).optional(),
+    negative_prompt: z.string().optional(),
+    width: sideSchema.optional(),
+    height: sideSchema.optional(),
+    seed: z.number().int().nonnegative().optional(),
+    seed_mode: z.enum(["random", "increment"]).optional(),
+    steps: stepsSchema.optional(),
+    cfg: z.number().positive().optional(),
+    model: z.string().min(1).optional(),
+    text_encoder: z.string().min(1).optional(),
+    text_encoder_type: z.string().min(1).optional(),
+    text_encoder_resolution: z.number().int().positive().optional(),
+    vae: z.string().min(1).optional(),
+    lora: z.string().min(1).optional(),
+    lora_strength: z.number().optional(),
+    loras: z
+      .array(
+        z.object({
+          name: z.string().min(1),
+          strength: z.number(),
+          strength_clip: z.number().optional(),
+        }),
+      )
+      .optional(),
+    disable_lora: z.boolean().optional(),
+    count: batchSchema.optional(),
+    confirmed: z.literal(true),
+  })
+  .superRefine((value, ctx) => {
+    const message = pixelCapMessage(value.width ?? DEFAULT_SIDE, value.height ?? DEFAULT_SIDE);
+    if (!message) return;
+    ctx.addIssue({ code: "custom", message, path: ["width"] });
+  });
 
 export default defineTool({
   description:
-    "Generate an image with ComfyUI through the SSH tunnel. Call only on a later turn, after the user has confirmed the parameter table. Defaults to the Qwen-Image-2.1-UC text-to-image workflow. Optional model, text_encoder, text_encoder_type, vae, and text_encoder_resolution override the template; omit them to keep the template values. Pass loras to stack several LoRAs in one call. Does not invent workflow or model names. Never returns SSH credentials.",
+    `Generate images with ComfyUI through the SSH tunnel. Call only on a later turn, after the user has confirmed the parameter table, and pass confirmed: true. The host rejects the call without it. width and height must be multiples of 8, at most ${MAX_SIDE}, and their product at most ${MAX_PIXELS}. steps must be 1–${MAX_STEPS}. count is 1–${MAX_BATCH} and runs serially in this call. Defaults to the Qwen-Image-2.1-UC text-to-image workflow. A prompt containing the word mom on a Qwen-Image-2.1 base adds mom_face unless disable_lora or an explicit LoRA is set. Optional model, text_encoder, text_encoder_type, vae, and text_encoder_resolution override the template. Pass loras to stack several LoRAs. Does not invent workflow or model names. Never returns SSH credentials.`,
   execution: "server",
   effect: "write",
   inputSchema,
   async execute(input, ctx) {
+    const images: SavedImage[] = [];
+    const seeds: number[] = [];
+    let workflow: string | null = input.workflow ?? null;
+    let loraNote: string | null = null;
     try {
       const env = loadSshEnv(ctx.stateRoot);
       const tunnel = await ensureComfyTunnel(env);
-      const graph = buildPromptGraph(input.workflow, {
-        prompt: input.prompt,
-        negativePrompt: input.negative_prompt,
-        width: input.width,
-        height: input.height,
-        seed: input.seed,
-        steps: input.steps,
-        cfg: input.cfg,
-        model: input.model,
-        textEncoder: input.text_encoder,
-        textEncoderType: input.text_encoder_type,
-        textEncoderResolution: input.text_encoder_resolution,
-        vae: input.vae,
-        lora: input.lora,
-        loraStrength: input.lora_strength,
-        loras: input.loras?.map((lora) => ({
-          name: lora.name,
-          strength: lora.strength,
-          strengthClip: lora.strength_clip,
-        })),
-        disableLora: input.disable_lora,
-      });
-      const images = await runPromptJob(
-        tunnel.localBaseUrl,
-        graph.prompt,
-        join(dirname(ctx.stateRoot), "outputs"),
-      );
+      const outputDir = join(dirname(ctx.stateRoot), "outputs");
+      const count = input.count ?? 1;
+      let resolved: ReturnType<typeof buildPromptGraph>["resolved"] | null = null;
+      for (let index = 0; index < count; index += 1) {
+        const graph = buildPromptGraph(input.workflow, {
+          prompt: input.prompt,
+          negativePrompt: input.negative_prompt,
+          width: input.width,
+          height: input.height,
+          seed: seedFor(index, input.seed, input.seed_mode),
+          steps: input.steps,
+          cfg: input.cfg,
+          model: input.model,
+          textEncoder: input.text_encoder,
+          textEncoderType: input.text_encoder_type,
+          textEncoderResolution: input.text_encoder_resolution,
+          vae: input.vae,
+          lora: input.lora,
+          loraStrength: input.lora_strength,
+          loras: input.loras?.map((lora) => ({
+            name: lora.name,
+            strength: lora.strength,
+            strengthClip: lora.strength_clip,
+          })),
+          disableLora: input.disable_lora,
+        });
+        workflow = graph.workflow.id;
+        if (index === 0) loraNote = graph.loraNote;
+        resolved = graph.resolved;
+        const saved = await runPromptJob(tunnel.localBaseUrl, graph.prompt, outputDir);
+        seeds.push(graph.seed);
+        images.push(...saved);
+      }
       return {
         status: "ok" as const,
-        workflow: graph.workflow.id,
-        ...graph.resolved,
+        workflow,
+        ...resolved,
+        seed: seeds[0] ?? null,
+        seeds,
+        lora_note: loraNote,
         images,
-        message: `Generated ${images.length} image(s) with ${graph.workflow.title} using ${graph.resolved.model}.`,
+        message: `Generated ${images.length} image(s) with ${workflow} using ${resolved?.model ?? "the template model"}.`,
       };
     } catch (error) {
       let secret = "";
@@ -87,14 +120,27 @@ export default defineTool({
       const raw = error instanceof Error ? error.message : String(error);
       return {
         status: "error" as const,
-        workflow: input.workflow ?? null,
-        seed: input.seed ?? null,
+        workflow,
+        seed: seeds[0] ?? input.seed ?? null,
+        seeds,
         model: input.model ?? null,
         text_encoder: input.text_encoder ?? null,
         vae: input.vae ?? null,
-        images: [],
+        lora_note: loraNote,
+        images,
         message: redactSecrets(raw, [secret]),
       };
     }
   },
 });
+
+function seedFor(
+  index: number,
+  seed: number | undefined,
+  mode: "random" | "increment" | undefined,
+): number | undefined {
+  if (seed === undefined) return undefined;
+  if (index === 0) return seed;
+  if (mode === "increment") return seed + index;
+  return undefined;
+}

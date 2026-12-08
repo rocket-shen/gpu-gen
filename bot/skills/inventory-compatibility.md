@@ -11,4 +11,4 @@ description: 在更换模型、文本编码器、VAE 或 LoRA 之前，以及准
 3. 工作流只认 `bot/lib/workflows/catalog.ts` 里已登记的条目。当前只有 `qwen21_uc_t2i`（文生图，家族 `qwen-image`）。视频和改图都未登记：不要检索或采纳这两类参数，也不要用文生图假装完成。
 4. `qwen21_uc_t2i` 只能采用 Qwen-Image 家族（Civitai 的 base model 如 `Qwen`、`Qwen 2`、`Qwen 2.1`）。SDXL、Flux、Pony、Illustrious、SD 1.5、Z-Image、视频基模一律不能写进这张表。
 5. 传给 Civitai 工具的 `local_files` 只能包含你实际见过的名字：`comfy_models` 的三类列表、工作流模板里的默认文件名、`recipe_list` 里的文件名，以及用户本轮明确写出的文件名。不要把猜测的文件名塞进去。
-6. `mom_face_qwen21_r16.safetensors` 只在基模为 Qwen-Image-2.1 且指令中的 LoRA 规则触发时使用。基模不是这个家族就不要加。
+6. 提示词含独立单词 `mom` 且基模文件名属于 Qwen-Image-2.1 时，`comfy_run` 会自动加入 `mom_face_qwen21_r16.safetensors`（强度 0.8）。用户指定的 LoRA 或 `disable_lora` 优先。基模不是这个家族时工具会跳过，并在 `lora_note` 里说明。

@@ -25,6 +25,31 @@ export type ComfyStats = {
 };
 
 let tunnelChild: ChildProcess | null = null;
+let tunnelCleanupRegistered = false;
+
+function isLiveTunnel(child: ChildProcess | null): child is ChildProcess {
+  return child !== null && child.exitCode === null && child.signalCode === null;
+}
+
+function killTunnelChild(): void {
+  const child = tunnelChild;
+  if (!isLiveTunnel(child)) return;
+  try {
+    child.kill();
+  } catch {
+    // Already exited between the check and the signal.
+  }
+}
+
+function registerTunnelCleanup(): void {
+  if (tunnelCleanupRegistered) return;
+  tunnelCleanupRegistered = true;
+  process.on("exit", killTunnelChild);
+  process.on("SIGINT", () => {
+    killTunnelChild();
+    process.exit(130);
+  });
+}
 
 export function comfyLocalBaseUrl(): string {
   return `http://${LOCAL_HOST}:${LOCAL_PORT}`;
@@ -38,7 +63,7 @@ export async function ensureComfyTunnel(
     return { localBaseUrl, reused: true };
   }
 
-  if (tunnelChild && tunnelChild.exitCode === null) {
+  if (isLiveTunnel(tunnelChild)) {
     await waitForComfy(localBaseUrl, env.password, "");
     return { localBaseUrl, reused: true };
   }
@@ -88,6 +113,7 @@ async function comfyIsUp(localBaseUrl: string): Promise<boolean> {
 }
 
 async function startSshTunnel(env: GpuSshEnv): Promise<() => string> {
+  registerTunnelCleanup();
   const askpassCmd = writeAskpassCmd();
   const stderrChunks: string[] = [];
   const child = spawn(
@@ -140,9 +166,6 @@ async function startSshTunnel(env: GpuSshEnv): Promise<() => string> {
   };
   child.stdout?.on("data", collect);
   child.stderr?.on("data", collect);
-  child.on("exit", () => {
-    if (tunnelChild === child) tunnelChild = null;
-  });
   tunnelChild = child;
 
   return () => redactSecrets(stderrChunks.join(""), [env.password]);
@@ -153,24 +176,71 @@ async function waitForComfy(
   password: string,
   getStderr: string | (() => string),
 ): Promise<void> {
-  const started = Date.now();
-  while (Date.now() - started < CONNECT_TIMEOUT_MS) {
-    if (tunnelChild && tunnelChild.exitCode !== null) {
-      const stderr = typeof getStderr === "function" ? getStderr() : getStderr;
-      throw new Error(
-        redactSecrets(
-          `SSH tunnel exited before ComfyUI responded. ${stderr || "No SSH output."}`.trim(),
-          [password],
+  const child = tunnelChild;
+  if (child && !isLiveTunnel(child)) {
+    throw tunnelExitedError(password, getStderr);
+  }
+
+  let onExit: (() => void) | undefined;
+  let settled = false;
+  const outcome = new Promise<void>((resolve, reject) => {
+    const finish = (settle: () => void) => {
+      if (settled) return;
+      settled = true;
+      settle();
+    };
+
+    if (child) {
+      onExit = () => {
+        finish(() => reject(tunnelExitedError(password, getStderr)));
+      };
+      child.once("exit", onExit);
+    }
+
+    const started = Date.now();
+    const poll = async () => {
+      while (!settled && Date.now() - started < CONNECT_TIMEOUT_MS) {
+        if (await comfyIsUp(localBaseUrl)) {
+          finish(() => resolve());
+          return;
+        }
+        await delay(400);
+      }
+      if (settled) return;
+      const stderr = readStderr(getStderr);
+      finish(() =>
+        reject(
+          new Error(
+            redactSecrets(
+              `Timed out waiting for ComfyUI at ${localBaseUrl}. ${stderr}`.trim(),
+              [password],
+            ),
+          ),
         ),
       );
-    }
-    if (await comfyIsUp(localBaseUrl)) return;
-    await delay(400);
+    };
+    void poll();
+  });
+
+  try {
+    await outcome;
+  } finally {
+    if (child && onExit) child.off("exit", onExit);
   }
-  const stderr = typeof getStderr === "function" ? getStderr() : getStderr;
-  throw new Error(
+}
+
+function readStderr(getStderr: string | (() => string)): string {
+  return typeof getStderr === "function" ? getStderr() : getStderr;
+}
+
+function tunnelExitedError(
+  password: string,
+  getStderr: string | (() => string),
+): Error {
+  const stderr = readStderr(getStderr);
+  return new Error(
     redactSecrets(
-      `Timed out waiting for ComfyUI at ${localBaseUrl}. ${stderr}`.trim(),
+      `SSH tunnel exited before ComfyUI responded. ${stderr || "No SSH output."}`.trim(),
       [password],
     ),
   );
