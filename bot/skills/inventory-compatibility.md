@@ -1,5 +1,5 @@
 ---
-description: 在更换模型、文本编码器、VAE 或 LoRA 之前，以及准备采纳任何 Civitai 资源之前，用 comfy_ping、comfy_models 和工作流目录判断家族是否兼容。
+description: 在更换模型、文本编码器、VAE 或 LoRA 之前，以及准备把 Civitai 资源写进确认参数表之前，用 comfy_ping、comfy_models 和工作流目录判断家族是否兼容。视频、改图和未登记基模改走 feasibility-plan。
 ---
 
 # 库存与家族兼容
@@ -8,7 +8,7 @@ description: 在更换模型、文本编码器、VAE 或 LoRA 之前，以及准
 
 1. 连通性不确定，或用户在问 GPU 是否可用时，调用 `comfy_ping`。失败就停，原样说明，不要编造设备或地址。
 2. 沿用模板默认的 UNET、文本编码器、VAE 和 LoRA，且本轮不检索 Civitai 时，不调用 `comfy_models`，文件名照模板写。除此之外先调用它：要写入的文件名必须来自它的返回值。`loras` 就是本机 LoRA 清单，检索时放进 `local_files`。
-3. 工作流只认 `bot/lib/workflows/catalog.ts` 里已登记的条目。当前只有 `qwen21_uc_t2i`（文生图，家族 `qwen-image`）。视频和改图都未登记：不要检索或采纳这两类参数，也不要用文生图假装完成。
+3. 工作流只认 `bot/lib/workflows/catalog.ts` 里已登记的条目。当前只有 `qwen21_uc_t2i`（文生图，家族 `qwen-image`）。确认参数表不采纳视频、改图和未登记基模。这些需求走 Skill `feasibility-plan`：可以检索并标明缺失，结果不写入确认表，也不要用文生图假装完成。
 4. `qwen21_uc_t2i` 只能采用 Qwen-Image 家族（Civitai 的 base model 如 `Qwen`、`Qwen 2`、`Qwen 2.1`）。SDXL、Flux、Pony、Illustrious、SD 1.5、Z-Image、视频基模一律不能写进这张表。
 5. 传给 Civitai 工具的 `local_files` 只能包含你实际见过的名字：`comfy_models` 返回的模型、文本编码器、VAE 和 `loras`，加上工作流模板里的默认文件名、`recipe_list` 里的文件名，以及用户本轮明确写出的文件名。不要把猜测的文件名塞进去。
 6. 提示词含独立单词 `mom` 且基模文件名属于 Qwen-Image-2.1 时，`comfy_run` 会自动加入 `mom_face_qwen21_r16.safetensors`（强度 0.8）。用户指定的 LoRA 或 `disable_lora` 优先。基模不是这个家族时工具会跳过，并在 `lora_note` 里说明。

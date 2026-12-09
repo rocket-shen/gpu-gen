@@ -10,6 +10,7 @@ import {
   promptTriggersMomLora,
 } from "./generation-limits";
 import { findWorkflow, type WorkflowEntry } from "./workflows/catalog";
+import { comboOptions } from "./comfy-inventory";
 
 export type WorkflowInputs = {
   prompt: string;
@@ -343,8 +344,7 @@ async function objectInfoChoices(localBaseUrl: string, classType: string, inputN
   const data = (await response.json()) as Record<string, { input?: { required?: Record<string, unknown>; optional?: Record<string, unknown> } }>;
   const node = data[classType]?.input;
   const widget = node?.required?.[inputName] ?? node?.optional?.[inputName];
-  const values = Array.isArray(widget) ? widget[0] : [];
-  return Array.isArray(values) ? values.map((item) => String(item)) : [];
+  return comboOptions(widget);
 }
 
 async function submitPrompt(

@@ -16,7 +16,7 @@ description: 在 recipe_list 之后、填写确认参数表之前，调用 civit
 4. 只保留 `family` 为 `qwen-image` 且 `adoptable: true` 的版本。对其 `model_version_id` 调用 `civitai_recipes`（同样带上 `workflow` 和 `local_files`）。优先选有本地 exact 或 fuzzy 文件的版本。
 5. 填写参数表，然后停。本阶段不调用 `comfy_run`。用户已说不用确认时，检索完成后再按确认表提交。
 
-视频或改图请求：目录没有对应工作流时，不要调用这两个工具，直接按指令拒绝。
+视频、改图或未登记基模：不要用这两个工具填确认表。改走 Skill `feasibility-plan`。检索放在 Skill `model-research`，且不传 `workflow`、`family`、`base_model`。
 
 ## 和本地配方合并
 

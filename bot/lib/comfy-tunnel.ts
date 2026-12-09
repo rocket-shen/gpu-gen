@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
@@ -10,6 +10,7 @@ const LOCAL_PORT = 16006;
 const REMOTE_COMFY_HOST = "127.0.0.1";
 const REMOTE_COMFY_PORT = 6006;
 const CONNECT_TIMEOUT_MS = 30_000;
+const TUNNEL_FAILURE_MS = 20_000;
 
 export type ComfyDevice = {
   name: string;
@@ -26,6 +27,16 @@ export type ComfyStats = {
 
 let tunnelChild: ChildProcess | null = null;
 let tunnelCleanupRegistered = false;
+let tunnelInflight: Promise<{ localBaseUrl: string; reused: boolean }> | null = null;
+let tunnelFailure: { key: string; at: number; message: string } | null = null;
+
+export function comfyTunnelRefusal(stderr: string): boolean {
+  return /connection refused|connect failed/i.test(stderr);
+}
+
+function tunnelKey(env: GpuSshEnv): string {
+  return `${env.user}@${env.host}:${env.port}`;
+}
 
 function isLiveTunnel(child: ChildProcess | null): child is ChildProcess {
   return child !== null && child.exitCode === null && child.signalCode === null;
@@ -55,9 +66,33 @@ export function comfyLocalBaseUrl(): string {
   return `http://${LOCAL_HOST}:${LOCAL_PORT}`;
 }
 
-export async function ensureComfyTunnel(
+export function ensureComfyTunnel(
   env: GpuSshEnv,
 ): Promise<{ localBaseUrl: string; reused: boolean }> {
+  const key = tunnelKey(env);
+  if (tunnelFailure && tunnelFailure.key === key && Date.now() - tunnelFailure.at < TUNNEL_FAILURE_MS) {
+    return Promise.reject(
+      new Error(`${tunnelFailure.message} Repeated within 20s; not probed again.`),
+    );
+  }
+  if (tunnelInflight) return tunnelInflight;
+  tunnelInflight = openComfyTunnel(env)
+    .then((handle) => {
+      tunnelFailure = null;
+      return handle;
+    })
+    .catch((error: unknown) => {
+      const message = error instanceof Error ? error.message : String(error);
+      tunnelFailure = { key, at: Date.now(), message };
+      throw error;
+    })
+    .finally(() => {
+      tunnelInflight = null;
+    });
+  return tunnelInflight;
+}
+
+async function openComfyTunnel(env: GpuSshEnv): Promise<{ localBaseUrl: string; reused: boolean }> {
   const localBaseUrl = comfyLocalBaseUrl();
   if (await comfyIsUp(localBaseUrl)) {
     return { localBaseUrl, reused: true };
@@ -200,6 +235,21 @@ async function waitForComfy(
     const started = Date.now();
     const poll = async () => {
       while (!settled && Date.now() - started < CONNECT_TIMEOUT_MS) {
+        const stderrNow = readStderr(getStderr);
+        if (comfyTunnelRefusal(stderrNow)) {
+          finish(() =>
+            reject(
+              new Error(
+                redactSecrets(
+                  `ComfyUI at ${localBaseUrl} refused the tunnel. ${stderrNow}`.trim(),
+                  [password],
+                ),
+              ),
+            ),
+          );
+          killTunnelChild();
+          return;
+        }
         if (await comfyIsUp(localBaseUrl)) {
           finish(() => resolve());
           return;
@@ -246,12 +296,22 @@ function tunnelExitedError(
   );
 }
 
-function writeAskpassCmd(): string {
+let askpassReady: string | null = null;
+
+export function writeAskpassCmd(): string {
+  if (askpassReady) return askpassReady;
   const askpassJs = join(dirname(fileURLToPath(import.meta.url)), "ssh-askpass.cjs");
-  const cmdPath = join(tmpdir(), "gpu-gen-ssh-askpass.cmd");
+  const cmdPath = join(tmpdir(), `gpu-gen-ssh-askpass-${process.pid}.cmd`);
   const nodePath = process.execPath;
   const body = `@echo off\r\n"${nodePath}" "${askpassJs}"\r\n`;
-  writeFileSync(cmdPath, body, "utf8");
+  let current = "";
+  try {
+    current = readFileSync(cmdPath, "utf8");
+  } catch {
+    current = "";
+  }
+  if (current !== body) writeFileSync(cmdPath, body, "utf8");
+  askpassReady = cmdPath;
   return cmdPath;
 }
 

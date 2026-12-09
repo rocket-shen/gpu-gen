@@ -8,7 +8,7 @@ const inputSchema = z.object({});
 
 export default defineTool({
   description:
-    "List UNET models, text encoders, VAEs, and LoRAs currently available in the connected ComfyUI. Use before proposing a model, text-encoder, or LoRA change, and pass loras with the other names as civitai local_files. Never invent filenames that are not in this list. Never returns SSH credentials.",
+    "List UNET models, text encoders, VAEs, and LoRAs currently available in the connected ComfyUI. Use before proposing a model, text-encoder, or LoRA change on the confirm table, and pass loras with the other names as civitai local_files. An inventory or feasibility question should call comfy_capabilities instead; it already includes these file lists. Never invent filenames that are not in this list. Never returns SSH credentials.",
   execution: "server",
   effect: "read",
   inputSchema,
