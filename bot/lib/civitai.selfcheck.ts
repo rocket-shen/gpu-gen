@@ -5,10 +5,12 @@ import {
   classifyBaseModel,
   compactModels,
   compactRecipes,
+  describeFetchFailure,
   loadCivitaiAuth,
   matchLocalFile,
   modelSearchParams,
   publicErrorMessage,
+  resolveCivitaiOrigin,
   resolveScope,
 } from "./civitai";
 
@@ -104,6 +106,12 @@ eq(mixed.models[0]?.versions[0]?.baseModel, "Qwen 2.1", "kept base model");
 eq(mixed.models[0]?.versions[0]?.adoptable, true, "qwen version adoptable");
 eq(mixed.models[0]?.versions[0]?.files.length, 1, "zip dropped");
 eq(mixed.models[0]?.versions[0]?.files[0]?.localMatch, "exact", "local file matched");
+eq(mixed.models[0]?.url, "https://civitai.red/models/10", "model page uses civitai.red");
+eq(
+  mixed.models[0]?.versions[0]?.url,
+  "https://civitai.red/models/10?modelVersionId=101",
+  "version page uses civitai.red",
+);
 eq(mixed.omittedVersions, 3, "sdxl pony video omitted");
 const encoded = JSON.stringify(mixed);
 assert(!encoded.includes("downloadUrl"), "download urls are not returned");
@@ -176,6 +184,7 @@ const recipes = compactRecipes(
 );
 eq(recipes.recipes.length, 1, "only confirmed qwen recipe");
 eq(recipes.recipes[0]?.imageId, 7, "kept the qwen image");
+eq(recipes.recipes[0]?.url, "https://civitai.red/images/7", "image page uses civitai.red");
 eq(recipes.recipes[0]?.cfg, 2.5, "cfg parsed");
 eq(recipes.recipes[0]?.width, 768, "size meta wins");
 eq(recipes.recipes[0]?.scheduler, "simple", "scheduler parsed");
@@ -210,12 +219,35 @@ eq(qwenQuery.getAll("baseModels").length, 0, "qwen text query is post-filtered s
 
 const dir = mkdtempSync(join(tmpdir(), "civitai-env-"));
 eq(loadCivitaiAuth(dir).auth, "public", "missing env is public");
+eq(loadCivitaiAuth(dir).origin, "https://civitai.red", "default origin is civitai.red");
+eq(resolveCivitaiOrigin("https://civitai.com/"), "https://civitai.com", "civitai.com origin is allowed");
+let rejected = false;
+try {
+  resolveCivitaiOrigin("https://evil.example");
+} catch {
+  rejected = true;
+}
+assert(rejected, "foreign origin is rejected");
+rejected = false;
+try {
+  resolveCivitaiOrigin("http://civitai.red");
+} catch {
+  rejected = true;
+}
+assert(rejected, "plain http origin is rejected");
 writeFileSync(join(dir, "civitai.env"), "# comment\nCIVITAI_API_TOKEN=\n");
 eq(loadCivitaiAuth(dir).auth, "public", "empty token is public");
 writeFileSync(join(dir, "civitai.env"), "export CIVITAI_API_TOKEN='fixture-token-value'\n");
 const loaded = loadCivitaiAuth(dir);
 eq(loaded.auth, "token", "token file is token auth");
 eq(loaded.token, "fixture-token-value", "token parsed");
+writeFileSync(join(dir, "civitai.env"), "CIVITAI_API_KEY=key-alias\n");
+eq(loadCivitaiAuth(dir).token, "key-alias", "CIVITAI_API_KEY is accepted");
+writeFileSync(join(dir, "civitai.env"), "CIVITAI_API_TOKEN=preferred\nCIVITAI_API_KEY=key-alias\n");
+eq(loadCivitaiAuth(dir).token, "preferred", "CIVITAI_API_TOKEN wins over CIVITAI_API_KEY");
+writeFileSync(join(dir, "civitai.env"), "CIVITAI_API_ORIGIN=https://civitai.com\n");
+eq(loadCivitaiAuth(dir).origin, "https://civitai.com", "origin is read from civitai.env");
+eq(loadCivitaiAuth(dir).auth, "public", "origin without a token stays public");
 
 const nestedRoot = mkdtempSync(join(tmpdir(), "civitai-nested-"));
 const slugRoot = join(nestedRoot, ".agent-serve", "gpu-gen");
@@ -226,5 +258,15 @@ writeFileSync(join(slugRoot, "civitai.env"), "CIVITAI_API_TOKEN=slug-token\n");
 eq(loadCivitaiAuth(slugRoot).token, "slug-token", "token beside ssh.env wins");
 const leaked = publicErrorMessage(new Error("failed with fixture-token-value in the message"), loaded.token);
 assert(!leaked.includes("fixture-token-value"), "token is redacted");
+
+const cause = new Error("Connect Timeout Error");
+cause.name = "ConnectTimeoutError";
+(cause as NodeJS.ErrnoException).code = "UND_ERR_CONNECT_TIMEOUT";
+const wrapped = new TypeError("fetch failed");
+wrapped.cause = cause;
+const detail = describeFetchFailure(wrapped);
+assert(detail.includes("ConnectTimeoutError"), "connect timeout name is kept");
+assert(detail.includes("UND_ERR_CONNECT_TIMEOUT"), "connect timeout code is kept");
+assert(!detail.includes("fetch failed"), "wrapper fetch failed is not the only text");
 
 console.log("civitai selfcheck ok");

@@ -30,7 +30,7 @@
 | `comfy_capabilities` | 方案模式核对显存、各类已装模型和自定义节点。给候选工作流所需的 `class_type` 传 `require_nodes`。加载器 `state: unavailable` 是未核对，不是没安装。 |
 | `hf_search` / `hf_model` | 方案模式检索 Hugging Face：先搜仓库，再看权重文件大小、`base_model`、许可、是否 gated，以及和本地文件名的 exact / fuzzy / missing。只读，不下载。 |
 | `recipe_list` | 填确认表前调用。例外见下文「上一张」。 |
-| `civitai_search` / `civitai_recipes` | 填确认表前按 Skill `inventory-compatibility` 和 `civitai-fill-table` 做只读检索。方案模式的视频或未登记基模检索按 Skill `model-research`，不传 `workflow`、`family`、`base_model`。不下载。 |
+| `civitai_search` / `civitai_recipes` | 填确认表前按 Skill `inventory-compatibility` 和 `civitai-fill-table` 做只读检索。请求发往 civitai.red（同一套接口；`CIVITAI_API_ORIGIN` 可改回 civitai.com）。方案模式的视频或未登记基模检索按 Skill `model-research`，不传 `workflow`、`family`、`base_model`。不下载。 |
 | `comfy_run` | 用户确认已登记文生图之后调用，并传 `confirmed: true`。宽、高、步数、像素和张数越界时工具直接拒绝。 |
 | `draft_generation` | 仅当用户明确说先不生成、只核对或只存草稿。它不探测 GPU。 |
 | `recipe_save` | 用户对刚生成的图给出明确好评时调用。路径用 `comfy_run` 返回的。重复参数由工具跳过。 |

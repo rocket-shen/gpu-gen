@@ -79,7 +79,9 @@ export type CivitaiRecipeHit = {
 
 export type CivitaiAuth = "public" | "token";
 
-const API_ORIGIN = "https://civitai.com";
+/** Official full-catalog front door. civitai.com:443 times out on this network. */
+const DEFAULT_ORIGIN = "https://civitai.red";
+const ALLOWED_HOSTS = new Set(["civitai.red", "civitai.com", "www.civitai.com"]);
 const TIMEOUT_MS = 20_000;
 const PROMPT_MAX = 2_000;
 const NEGATIVE_MAX = 1_000;
@@ -235,7 +237,36 @@ export function civitaiEnvPaths(stateRoot: string): string[] {
   return shared === primary ? [primary] : [primary, shared];
 }
 
-export function loadCivitaiAuth(stateRoot: string): { auth: CivitaiAuth; token: string | null } {
+export function resolveCivitaiOrigin(raw: string | undefined): string {
+  const value = (raw ?? "").trim();
+  if (!value) return DEFAULT_ORIGIN;
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error("CIVITAI_API_ORIGIN must be an absolute https URL.");
+  }
+  const host = url.hostname.toLowerCase();
+  const barePath = url.pathname === "" || url.pathname === "/";
+  if (
+    url.protocol !== "https:" ||
+    url.username ||
+    url.password ||
+    url.search ||
+    url.hash ||
+    !barePath ||
+    !ALLOWED_HOSTS.has(host)
+  ) {
+    throw new Error(
+      "CIVITAI_API_ORIGIN must be https://civitai.red or https://civitai.com with no path, query, or userinfo.",
+    );
+  }
+  return url.origin;
+}
+
+export function loadCivitaiAuth(stateRoot: string): { auth: CivitaiAuth; token: string | null; origin: string } {
+  let token: string | null = null;
+  let origin: string | null = null;
   for (const filePath of civitaiEnvPaths(stateRoot)) {
     let raw: string;
     try {
@@ -245,10 +276,35 @@ export function loadCivitaiAuth(stateRoot: string): { auth: CivitaiAuth; token: 
       if (code === "ENOENT") continue;
       throw new Error(`Could not read Civitai env file at ${filePath}.`);
     }
-    const token = (parseEnv(raw).CIVITAI_API_TOKEN ?? "").trim();
-    if (token) return { auth: "token", token };
+    const parsed = parseEnv(raw);
+    if (!token) {
+      const found = (parsed.CIVITAI_API_TOKEN || parsed.CIVITAI_API_KEY || "").trim();
+      if (found) token = found;
+    }
+    if (origin === null && (parsed.CIVITAI_API_ORIGIN ?? "").trim()) {
+      origin = resolveCivitaiOrigin(parsed.CIVITAI_API_ORIGIN);
+    }
   }
-  return { auth: "public", token: null };
+  return { auth: token ? "token" : "public", token, origin: origin ?? DEFAULT_ORIGIN };
+}
+
+/** Keep the undici cause. `TypeError: fetch failed` alone hides a 10s connect timeout. */
+export function describeFetchFailure(error: unknown): string {
+  const parts: string[] = [];
+  const seen = new Set<string>();
+  let current: unknown = error;
+  for (let depth = 0; depth < 4 && current instanceof Error; depth += 1) {
+    const code = "code" in current && typeof current.code === "string" ? current.code : "";
+    const name = current.name && current.name !== "Error" && current.name !== "TypeError" ? current.name : "";
+    const message = current.message.replace(/\s+/g, " ").trim();
+    const text = [name, code, message === "fetch failed" ? "" : message].filter(Boolean).join(" ");
+    if (text && !seen.has(text)) {
+      seen.add(text);
+      parts.push(text.slice(0, 220));
+    }
+    current = current.cause;
+  }
+  return parts.join("; ").slice(0, 400);
 }
 
 export function publicErrorMessage(error: unknown, token: string | null): string {
@@ -260,8 +316,10 @@ export async function civitaiGet(
   pathname: "/api/v1/models" | "/api/v1/images",
   params: URLSearchParams,
   token: string | null,
+  origin: string = DEFAULT_ORIGIN,
 ): Promise<unknown> {
-  const url = new URL(pathname, API_ORIGIN);
+  const root = resolveCivitaiOrigin(origin);
+  const url = new URL(pathname, root);
   url.search = params.toString();
   const headers: Record<string, string> = {
     Accept: "application/json",
@@ -273,14 +331,20 @@ export async function civitaiGet(
   try {
     response = await fetch(url, { headers, signal: AbortSignal.timeout(TIMEOUT_MS) });
   } catch (error) {
+    const host = new URL(root).host;
     if (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError")) {
-      throw new Error(`Civitai request timed out after ${TIMEOUT_MS}ms.`);
+      throw new Error(`Civitai request timed out after ${TIMEOUT_MS}ms (${host}).`);
     }
-    throw new Error("Civitai request failed before a response arrived.");
+    const detail = describeFetchFailure(error);
+    throw new Error(
+      `Civitai request failed before a response arrived (${host})${detail ? `: ${detail}` : "."}`,
+    );
   }
 
   if (response.status === 429) {
-    throw new Error("Civitai rate-limited this request (HTTP 429). Retry later, or set CIVITAI_API_TOKEN in .agent-serve/civitai.env.");
+    throw new Error(
+      "Civitai rate-limited this request (HTTP 429). Retry later, or set CIVITAI_API_TOKEN in .agent-serve/civitai.env.",
+    );
   }
   if (response.status === 401 || response.status === 403) {
     throw new Error(`Civitai rejected the API token (HTTP ${response.status}).`);
@@ -303,6 +367,7 @@ export type ModelSearchQuery = {
   sort?: "Highest Rated" | "Most Downloaded" | "Newest";
   limit: number;
   localFiles?: readonly string[];
+  origin?: string;
 };
 
 export function compactModels(
@@ -332,7 +397,7 @@ export function compactModels(
       id: item.id,
       name: item.name.trim(),
       type: typeof item.type === "string" ? item.type : "Other",
-      url: modelUrl(item.id),
+      url: modelUrl(item.id, query.origin),
       versions: kept,
     });
     if (models.length >= query.limit) break;
@@ -346,6 +411,7 @@ export type RecipeQuery = {
   versionScoped: boolean;
   limit: number;
   localFiles?: readonly string[];
+  origin?: string;
 };
 
 export function compactRecipes(
@@ -435,7 +501,7 @@ function compactVersion(
     baseModel,
     family,
     adoptable,
-    url: `${modelUrl(modelId)}?modelVersionId=${version.id}`,
+    url: `${modelUrl(modelId, query.origin)}?modelVersionId=${version.id}`,
     files,
   };
 }
@@ -509,7 +575,7 @@ function compactRecipe(item: unknown, query: RecipeQuery): CivitaiRecipeHit | "i
 
   return {
     imageId: item.id,
-    url: `${API_ORIGIN}/images/${item.id}`,
+    url: `${pageOrigin(query.origin)}/images/${item.id}`,
     baseModel,
     family,
     baseModelKnown: baseModel !== null,
@@ -569,8 +635,12 @@ function catalogHasVideo(): boolean {
   return WORKFLOW_CATALOG.some((entry) => entry.kind === "video" || entry.families.includes("video"));
 }
 
-function modelUrl(id: number): string {
-  return `${API_ORIGIN}/models/${id}`;
+function pageOrigin(origin: string | undefined): string {
+  return resolveCivitaiOrigin(origin ?? DEFAULT_ORIGIN);
+}
+
+function modelUrl(id: number, origin: string | undefined): string {
+  return `${pageOrigin(origin)}/models/${id}`;
 }
 
 function unwrapMeta(meta: unknown, depth = 0): Record<string, unknown> | null {
