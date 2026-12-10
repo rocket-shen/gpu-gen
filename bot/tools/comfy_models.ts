@@ -8,7 +8,7 @@ const inputSchema = z.object({});
 
 export default defineTool({
   description:
-    "List UNET models, text encoders, and VAEs currently available in the connected ComfyUI. Use before proposing a model or text-encoder change. Never invent filenames that are not in this list. Never returns SSH credentials.",
+    "List UNET models, text encoders, VAEs, and LoRAs currently available in the connected ComfyUI. Use before proposing a model, text-encoder, or LoRA change on the confirm table, and pass loras with the other names as civitai local_files. An inventory or feasibility question should call comfy_capabilities instead; it already includes these file lists. Never invent filenames that are not in this list. Never returns SSH credentials.",
   execution: "server",
   effect: "read",
   inputSchema,
@@ -20,7 +20,7 @@ export default defineTool({
       return {
         status: "ok" as const,
         ...choices,
-        message: `Found ${choices.models.length} model(s), ${choices.text_encoders.length} text encoder(s), and ${choices.vaes.length} VAE(s).`,
+        message: `Found ${choices.models.length} model(s), ${choices.text_encoders.length} text encoder(s), ${choices.vaes.length} VAE(s), and ${choices.loras.length} LoRA(s).`,
       };
     } catch (error) {
       let secret = "";
@@ -35,6 +35,7 @@ export default defineTool({
         models: [] as string[],
         text_encoders: [] as string[],
         vaes: [] as string[],
+        loras: [] as string[],
         message: redactSecrets(raw, [secret]),
       };
     }

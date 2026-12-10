@@ -1,5 +1,9 @@
 node_modules
+*.env
 .env
 .env.local
+# Serve state and secrets (ssh.env, civitai.env, recipes). Never commit.
 .agent-serve
 memory
+.cursor
+.cursor\rules\*.mdc

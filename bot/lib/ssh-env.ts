@@ -6,6 +6,8 @@ export type GpuSshEnv = {
   port: number;
   user: string;
   password: string;
+  /** Optional read-only allowlist for gpu_files. Empty until GPU_PROJECT_ROOTS is set. */
+  projectRoots: string[];
 };
 
 const REQUIRED = [
@@ -42,6 +44,10 @@ export function loadSshEnv(stateRoot: string): GpuSshEnv {
     port,
     user: parsed.GPU_SSH_USER,
     password: parsed.GPU_SSH_PASSWORD,
+    projectRoots: (parsed.GPU_PROJECT_ROOTS ?? "")
+      .split(",")
+      .map((item) => item.trim().replace(/\/+$/, ""))
+      .filter((item) => item.startsWith("/") && item.length > 1),
   };
 }
 
@@ -54,7 +60,7 @@ export function redactSecrets(text: string, secrets: string[]): string {
   return out;
 }
 
-function parseEnv(raw: string): Record<string, string> {
+export function parseEnv(raw: string): Record<string, string> {
   const out: Record<string, string> = {};
   const text = raw.replace(/^\uFEFF/, "");
   for (const line of text.split(/\r?\n/)) {
