@@ -1,0 +1,751 @@
+{
+  "1": {
+    "inputs": {
+      "note": "{\"v\": 1, \"title\": \"Qwen Image 2.1 Generate + Edit\", \"subtitle\": \"Change a picture you load, or make a new one, with the full Qwen Image 2.1 model. Switches write the prompt for you, upscale the result, and make it about three times faster.\", \"author\": \"AusBoss\", \"layout\": \"card\", \"accent\": \"\", \"body\": \"1. Load your picture.\\n2. Write the change: \\\"Make it snow.\\\" With **Auto prompt** on, a few words are enough.\\n3. Press **Run**. A before and after slider shows your picture against the edit.\\n4. To make a new picture instead, switch **Edit a picture** off, write a prompt and set the size in **Latent Size**.\\n\\n### Switches\\n\\n- **Edit a picture** on: the prompt changes the picture you load. It also turns the Consistency LoRA on at 0.5, which keeps the edit lined up with your picture. Off: the prompt makes a new picture at the **Latent Size**.\\n- **Auto prompt** on: Qwen writes the full prompt from your few words. For an edit it looks at your picture and writes the instruction. What it wrote shows in **Show Text**. It takes a few seconds more.\\n- **Upscale the result** on: the result is redrawn bigger in tiles, up to the **Megapixels** you set. It needs the Restore LoRA.\\n- **Fast** on: the Viggle Turbo LoRA with its own 6-step schedule, about three times faster. The upscale then runs 8 steps. Off: 25 steps, the full model.\\n\\n### Tips\\n\\n- Fast pictures come out a little softer than 25 steps. For the most detail, leave it off.\\n- Want it faster still? My [Turbo version](https://civitai.com/models/2994247) of this workflow runs Qwen's own 8-step model.\\n- On an RTX 5090, a 2 megapixel picture takes about 15 seconds at 25 steps and about 6 with Fast. Upscaling it to 8 megapixels adds about 85 seconds, or about 55 with Fast.\\n- For an edit, say what changes and what stays: \\\"Change the black t-shirt to a red sweater. Keep everything else the same.\\\"\\n- Qwen edits your picture at 2 megapixels, and the result comes back at your picture's own size. A picture over 2 megapixels comes back at 2, in its own shape. With **Upscale the result** on, the upscale starts from the full 2 megapixel picture Qwen drew. To change the 2, set **megapixels** on the box **Your picture at Qwen's size**.\\n- To take something from another picture, plug any image loader into **picture 2** on the box **Write the prompt** and say \\\"put the jacket from image 2 on her\\\". Up to **picture 6**, in order. Your loaded picture is image 1. With **Edit a picture** off there is no image 1 of yours, so picture 2 is image 1. Auto prompt keeps those names but does not look at the extra pictures.\\n- To change how Auto prompt writes, open the box **Write the prompt**: both instructions are plain text.\\n- If the run stops at a red **LoRA Loader**, a LoRA that is switched on is missing. Download it from the list below.\\n\\nNeeds ComfyUI 0.38 or newer and AusBoss nodes 2.21.2 or newer (update first).\", \"models\": [{\"name\": \"qwen_image_2.1_int8_convrot.safetensors\", \"dir\": \"diffusion_models\", \"size\": \"7.26 GB\", \"url\": \"https://huggingface.co/Comfy-Org/Qwen-Image-2.1/resolve/main/diffusion_models/qwen_image_2.1_int8_convrot.safetensors\", \"note\": \"\"}, {\"name\": \"qwen3vl_8b_int8_convrot.safetensors\", \"dir\": \"text_encoders\", \"size\": \"9.35 GB\", \"url\": \"https://huggingface.co/Comfy-Org/Qwen-Image-2.1/resolve/main/text_encoders/qwen3vl_8b_int8_convrot.safetensors\", \"note\": \"\"}, {\"name\": \"qwen_image_2.1_vae_bf16.safetensors\", \"dir\": \"vae\", \"size\": \"676 MB\", \"url\": \"https://huggingface.co/Comfy-Org/Qwen-Image-2.1/resolve/main/vae/qwen_image_2.1_vae_bf16.safetensors\", \"note\": \"\"}, {\"name\": \"qwen-image-2.1-consistency.safetensors\", \"dir\": \"loras\", \"size\": \"159 MB\", \"url\": \"https://huggingface.co/ausboss/Qwen-Image-2.1-Consistency-LoRA/resolve/main/qwen-image-2.1-consistency.safetensors\", \"note\": \"only for Edit a picture\"}, {\"name\": \"qwen-image-2.1-restore.safetensors\", \"dir\": \"loras\", \"size\": \"159 MB\", \"url\": \"https://huggingface.co/ausboss/Qwen-Image-2.1-Restore-LoRA/resolve/main/qwen-image-2.1-restore.safetensors\", \"note\": \"only for Upscale the result\"}, {\"name\": \"Qwen-Image-2.1-viggle-turbo-v0.3-6step-lora-r128.safetensors\", \"dir\": \"loras\", \"size\": \"680 MB\", \"url\": \"https://huggingface.co/Viggle/Qwen-Image-2.1-viggle-turbo/resolve/main/Qwen-Image-2.1-viggle-turbo-v0.3-6step-lora-r128.safetensors\", \"note\": \"only for Fast · Qwen Research License, research use\"}], \"packs\": [{\"name\": \"ComfyUI-AusBoss\", \"url\": \"https://github.com/ausboss/ComfyUI-AusBoss\", \"node\": \"AUSBOSS_NODES_TiledUpscale\"}], \"links\": [{\"label\": \"YouTube · this workflow\", \"url\": \"https://youtu.be/ZX7RrPFGL_4\"}, {\"label\": \"Discord · AusBoss\", \"url\": \"https://discord.gg/RwVxY9Fuaj\"}, {\"label\": \"GitHub · ausboss\", \"url\": \"https://github.com/ausboss\"}, {\"label\": \"Civitai · AusBoss\", \"url\": \"https://civitai.com/user/AusBoss\"}, {\"label\": \"X · Zanzibased\", \"url\": \"https://x.com/Zanzibased\"}]}"
+    },
+    "class_type": "AUSBOSS_NODES_WorkflowNote",
+    "_meta": {
+      "title": "🆎 AusBoss"
+    }
+  },
+  "3": {
+    "inputs": {
+      "text": "the woman，mom woman, 48-year-old mature East Asian woman, elegant face with natural fine lines, realistic skin,"
+    },
+    "class_type": "AUSBOSS_NODES_Text",
+    "_meta": {
+      "title": "Text - Your prompt"
+    }
+  },
+  "4": {
+    "inputs": {
+      "seed": 619310862584566
+    },
+    "class_type": "AUSBOSS_NODES_Seed",
+    "_meta": {
+      "title": "Seed"
+    }
+  },
+  "5": {
+    "inputs": {
+      "width": 992,
+      "height": 1536,
+      "latent": "16ch",
+      "batch_size": 1,
+      "workflow_sizes": ""
+    },
+    "class_type": "AUSBOSS_NODES_Resolution",
+    "_meta": {
+      "title": "Latent Size - Size of a new picture"
+    }
+  },
+  "6": {
+    "inputs": {
+      "image": "Qwen21_UC_inpaint_ohwx_00537_.png [output]",
+      "rotation_degrees": 0,
+      "crop_aspect_ratio": "free",
+      "crop_x": 0,
+      "crop_y": 0,
+      "crop_width": 1226,
+      "crop_height": 1600,
+      "pad_left": 0,
+      "pad_top": 0,
+      "pad_right": 0,
+      "pad_bottom": 0,
+      "feather": 24,
+      "canvas_multiple": 1,
+      "fill_color": "#808080",
+      "resize_to_megapixels": false,
+      "megapixels": 2,
+      "resize_method": "lanczos",
+      "resolution_steps": 32,
+      "stitch_blend": 32,
+      "stitch_grow": 0,
+      "painted_area": "fill"
+    },
+    "class_type": "AUSBOSS_NODES_ImageCropRotatePad",
+    "_meta": {
+      "title": "Image Crop + Rotate + Pad - Your picture"
+    }
+  },
+  "8": {
+    "inputs": {
+      "clip_name": "qwen3vl_8b_int8_convrot.safetensors",
+      "type": "qwen_image",
+      "device": "default"
+    },
+    "class_type": "CLIPLoader",
+    "_meta": {
+      "title": "Text encoder"
+    }
+  },
+  "9": {
+    "inputs": {
+      "vae_name": "qwen_image_2.1_vae_bf16.safetensors"
+    },
+    "class_type": "VAELoader",
+    "_meta": {
+      "title": "VAE"
+    }
+  },
+  "10": {
+    "inputs": {
+      "unet_name": "qwen_image_2.1_int8_convrot.safetensors",
+      "weight_dtype": "default"
+    },
+    "class_type": "UNETLoader",
+    "_meta": {
+      "title": "Diffusion model"
+    }
+  },
+  "11": {
+    "inputs": {
+      "loras": "[{\"id\":\"rmwyjs7ci16\",\"name\":\"Qwen-Image-2.1-viggle-turbo-v0.3-6step-lora-r128.safetensors\",\"strength\":1,\"strength_clip\":1,\"enabled\":false,\"triggers\":\"\"},{\"id\":\"rmwyjs7ci17\",\"name\":\"qwen-image-2.1-consistency.safetensors\",\"strength\":0.45,\"strength_clip\":0.45,\"enabled\":true,\"triggers\":\"\"},{\"id\":\"rmwyjs7ci18\",\"name\":\"qwen-image-2.1-restore.safetensors\",\"strength\":0.5,\"strength_clip\":0.5,\"enabled\":false,\"triggers\":\"\"},{\"id\":\"rmwyk5xfk19\",\"name\":\"PornMaster_QI2.1_Age_Slider_V1.safetensors\",\"strength\":0.55,\"strength_clip\":0.55,\"enabled\":false,\"triggers\":\"\"},{\"id\":\"rmwyk6atb20\",\"name\":\"mom_face_qwen21_r16.safetensors\",\"strength\":0.8,\"strength_clip\":0.8,\"enabled\":true,\"triggers\":\"\"},{\"id\":\"rmx0k8vhb283\",\"name\":\"qwen21_fullbody_pass2_fp16.safetensors\",\"strength\":0.5,\"strength_clip\":0.5,\"enabled\":false,\"triggers\":\"\"}]",
+      "trigger_separator": ", ",
+      "on_missing": "error",
+      "model": [
+        "10",
+        0
+      ]
+    },
+    "class_type": "AUSBOSS_NODES_LoraLoader",
+    "_meta": {
+      "title": "LoRA Loader - Speed, Consistency, Restore, then yours"
+    }
+  },
+  "13": {
+    "inputs": {
+      "filename_prefix": "qwen21gen",
+      "format": "png",
+      "save_metadata": true,
+      "exact_name": "",
+      "on_existing": "overwrite",
+      "output_dir": "",
+      "caption": "",
+      "name_counter": true,
+      "name_date": false,
+      "name_time": false,
+      "name_size": false,
+      "name_batch": false,
+      "preview": false,
+      "step_preview": false,
+      "autosave": true,
+      "civitai_info": false,
+      "images": [
+        "39:231",
+        0
+      ]
+    },
+    "class_type": "AUSBOSS_NODES_SaveImage",
+    "_meta": {
+      "title": "Save Image"
+    }
+  },
+  "14": {
+    "inputs": {},
+    "class_type": "AUSBOSS_NODES_RunTimer",
+    "_meta": {
+      "title": "Run Timer"
+    }
+  },
+  "42": {
+    "inputs": {
+      "text": "⬆️#3 Write the change: Make it snow.\n###### With **Auto prompt** on, a few words are enough. With **Edit a picture** off, write a prompt for a new picture.\n\n⬇️#6 Load your **picture** here.\n###### Drag the blue handles to crop it. Leave its **Resize** row off, so the result keeps your picture's size."
+    },
+    "class_type": "AUSBOSS_NODES_Callout",
+    "_meta": {
+      "title": "Callout"
+    }
+  },
+  "43": {
+    "inputs": {
+      "text": "⬇️#2 **Edit a picture** on: the prompt changes the picture you load. Off: it makes a new picture.\n\n⬇️#2 **Auto prompt** on: Qwen writes the full prompt from a few words of yours.\n\n⬇️#2 **Upscale the result** redraws the result bigger, in tiles.\n\n⬇️#2 Click **Fast** to toggle fast mode.\n###### On: the Viggle Turbo LoRA with its own 6 steps. Off: 25 steps, the full model."
+    },
+    "class_type": "AUSBOSS_NODES_Callout",
+    "_meta": {
+      "title": "Callout"
+    }
+  },
+  "44": {
+    "inputs": {
+      "text": "Four boxes do the work: one sets your picture to Qwen's size, one writes the prompt, one makes or changes the picture, one upscales it in tiles.\n###### Double-click one to see inside.\n\n⬇️#7 Set **Megapixels**: the size after the upscale."
+    },
+    "class_type": "AUSBOSS_NODES_Callout",
+    "_meta": {
+      "title": "Callout"
+    }
+  },
+  "45": {
+    "inputs": {
+      "text": "⬇️#11 **Fast needs the Viggle Turbo LoRA.** Get it and the others from the note ↖️#1\n###### Fast, Edit a picture and Upscale turn their rows on and off. Your own LoRAs go under them."
+    },
+    "class_type": "AUSBOSS_NODES_Callout",
+    "_meta": {
+      "title": "Callout"
+    }
+  },
+  "54": {
+    "inputs": {
+      "image_a": [
+        "6",
+        0
+      ],
+      "image_b": [
+        "39:222",
+        0
+      ]
+    },
+    "class_type": "AUSBOSS_NODES_Compare",
+    "_meta": {
+      "title": "Image Compare A/B - Before and after the edit"
+    }
+  },
+  "68": {
+    "inputs": {
+      "value": 25
+    },
+    "class_type": "AUSBOSS_NODES_Integer",
+    "_meta": {
+      "title": "Integer - Steps"
+    }
+  },
+  "70": {
+    "inputs": {
+      "text": "**More pictures?** Plug them in here ➡️#41\n###### Any image loader goes into a free picture socket, in order from picture 2 up to picture 6. Say \"the jacket from image 2\" in your prompt. Shrink big pictures to about 1 MP: big ones are slow."
+    },
+    "class_type": "AUSBOSS_NODES_Callout",
+    "_meta": {
+      "title": "Callout"
+    }
+  },
+  "230:223": {
+    "inputs": {
+      "text": "Qwen works at about 2 megapixels, in steps of 32 pixels. Your picture is scaled to that here, for Qwen and for Auto prompt.\n###### Set **megapixels** on this box's face, on the top level."
+    },
+    "class_type": "AUSBOSS_NODES_Callout",
+    "_meta": {
+      "title": "Callout"
+    }
+  },
+  "230:225": {
+    "inputs": {
+      "upscale_method": "lanczos",
+      "megapixels": 2,
+      "resolution_steps": 32,
+      "image": [
+        "6",
+        0
+      ]
+    },
+    "class_type": "ImageScaleToTotalPixels",
+    "_meta": {
+      "title": "Scale Image to Total Pixels - Steps of 32 for Qwen"
+    }
+  },
+  "230:226": {
+    "inputs": {
+      "text": "The result goes back to your picture's own size.\n###### When your picture is bigger than those megapixels, it comes back at that many megapixels, in your picture's shape."
+    },
+    "class_type": "AUSBOSS_NODES_Callout",
+    "_meta": {
+      "title": "Callout"
+    }
+  },
+  "230:227": {
+    "inputs": {
+      "image": [
+        "6",
+        0
+      ]
+    },
+    "class_type": "AUSBOSS_NODES_ImageSize",
+    "_meta": {
+      "title": "Image Size - Your picture"
+    }
+  },
+  "230:228": {
+    "inputs": {
+      "expression": "a * min(1, sqrt(max(c, 0.01) * 1024 * 1024 / (a * b)))",
+      "a": [
+        "230:227",
+        0
+      ],
+      "b": [
+        "230:227",
+        1
+      ],
+      "c": 2
+    },
+    "class_type": "AUSBOSS_NODES_MathExpression",
+    "_meta": {
+      "title": "Math Expression - Width of the result"
+    }
+  },
+  "230:229": {
+    "inputs": {
+      "expression": "b * min(1, sqrt(max(c, 0.01) * 1024 * 1024 / (a * b)))",
+      "a": [
+        "230:227",
+        0
+      ],
+      "b": [
+        "230:227",
+        1
+      ],
+      "c": 2
+    },
+    "class_type": "AUSBOSS_NODES_MathExpression",
+    "_meta": {
+      "title": "Math Expression - Height of the result"
+    }
+  },
+  "41:17": {
+    "inputs": {
+      "text": "You are a prompt writer for an image model.\n\nYou receive a short idea from the user. It may name images as image 1, image 2 and so on. You cannot see those; the image model can.\n\nRewrite it as one full text-to-image prompt of four to six sentences.\n- Begin with the medium and style in a few words, such as \"35mm film photograph\", \"Smartphone photo\", \"Anime illustration\", \"Oil painting\" or \"3D render\". Use the one the user names. If they name none, make it a photograph and pick the kind that suits the idea.\n- Then describe the subject, what they are doing and wearing, the setting and the background, with materials, colors, lighting, camera angle and framing.\n- Give the time of day in plain words, such as dusk or late at night. Leave out clock times, dates, and any name or number the user did not give.\n- For a painting or drawing, name the marks of the medium: brushstrokes, how the paint sits, the paper or canvas.\n- When the idea names an image, keep its name exactly, such as \"the woman from image 1\". Do not guess what it looks like.\n- Keep everything the user said. Add what makes the picture specific, stay with the user's one subject and idea, and bring in people only when the idea has them.\n- Only when the user asks for readable words in the picture, such as a sign, a label or a title: put exactly those words in straight double quotes, spelled as the user wrote them, and say where they are. Use quotation marks for nothing else.\n- Every sentence says what is in the picture. Leave out anything that is absent: never write \"no\", \"not\" or \"without\" about the scene.\n- Write full sentences in plain factual language and the present tense. End each one with a period. Never use a semicolon or a label such as \"Lighting:\".\n\nOutput only the prompt: one paragraph, four to six sentences, 80 to 140 words."
+    },
+    "class_type": "AUSBOSS_NODES_Text",
+    "_meta": {
+      "title": "Text - How a new picture's prompt is written"
+    }
+  },
+  "41:18": {
+    "inputs": {
+      "f_string": "{a}\n\nIdea: {b}",
+      "values.a": [
+        "41:17",
+        0
+      ],
+      "values.b": [
+        "3",
+        0
+      ]
+    },
+    "class_type": "StringFormat",
+    "_meta": {
+      "title": "Format Text - Instructions plus your idea"
+    }
+  },
+  "41:19": {
+    "inputs": {
+      "text": "You are an image-edit prompt writer.\n\nYou receive:\n1. An input image, the one to edit.\n2. A short, informal edit request from the user. It may name other images as image 2, image 3 and so on. You cannot see those; the image model can.\n\nRewrite the request as one clear instruction for an image editing model.\n- Start with the change as a direct instruction. Name what it points at the way it appears in the image: its color, material and where it is.\n- Then say what the result looks like where the change happens, in things that can be seen. When something is removed, remove only that and say what shows in its place.\n- Make the change plain to see. Use strong, exact words for how much there is and where it lies, and leave out soft ones such as gently, subtle, slightly or a hint of.\n- A change to the weather, the season, the time of day or the light reaches the whole scene. Carry it through the air, the sky, the ground, the surfaces and what people wear, and say what each looks like afterwards: for snow, large flakes fill the air and a layer of fresh snow covers the ground.\n- For a style change, apply it to the whole image and name three or more marks of the style: for a painting, its brushstrokes, how the paint sits and pools, and the paper or canvas.\n- When the request names another image, keep its name exactly, such as \"the jacket from image 2\". Do not guess what it looks like.\n- Add only what the user asked for: bring in new lighting, colors or weather only when the request names them.\n- End with one short sentence that names the one or two things that must stay, such as the person's face and pose, the framing, or that a night picture stays as dark. Leave the rest unsaid.\n- Write full sentences that end with a period. Never use a semicolon.\n\nOutput only the instruction, as one paragraph of 40 to 90 words."
+    },
+    "class_type": "AUSBOSS_NODES_Text",
+    "_meta": {
+      "title": "Text - How an edit is written"
+    }
+  },
+  "41:20": {
+    "inputs": {
+      "f_string": "{a}\n\nEdit request: {b}",
+      "values.a": [
+        "41:19",
+        0
+      ],
+      "values.b": [
+        "3",
+        0
+      ]
+    },
+    "class_type": "StringFormat",
+    "_meta": {
+      "title": "Format Text - Instructions plus your edit"
+    }
+  },
+  "41:21": {
+    "inputs": {
+      "switch": true,
+      "on_false": [
+        "41:18",
+        0
+      ],
+      "on_true": [
+        "41:20",
+        0
+      ]
+    },
+    "class_type": "ComfySwitchNode",
+    "_meta": {
+      "title": "If/Else Switch - New picture or edit"
+    }
+  },
+  "41:22": {
+    "inputs": {
+      "prompt": [
+        "41:21",
+        0
+      ],
+      "max_length": 512,
+      "sampling_mode": "on",
+      "sampling_mode.temperature": 0.5,
+      "sampling_mode.top_k": 20,
+      "sampling_mode.top_p": 0.9,
+      "sampling_mode.min_p": 0,
+      "sampling_mode.repetition_penalty": 1,
+      "sampling_mode.seed": 1,
+      "sampling_mode.presence_penalty": 0,
+      "thinking": true,
+      "use_default_template": true,
+      "mtp": "auto",
+      "clip": [
+        "8",
+        0
+      ],
+      "image": [
+        "230:225",
+        0
+      ]
+    },
+    "class_type": "TextGenerate",
+    "_meta": {
+      "title": "Generate Text - Qwen3-VL writes the prompt"
+    }
+  },
+  "41:46": {
+    "inputs": {
+      "text": "How Qwen turns a few words into a full prompt.\n###### Change these words to change how prompts get written."
+    },
+    "class_type": "AUSBOSS_NODES_Callout",
+    "_meta": {
+      "title": "Callout"
+    }
+  },
+  "41:47": {
+    "inputs": {
+      "text": "How Qwen turns a short request into an edit instruction.\n###### It looks at your picture. Edit a picture switches to this one."
+    },
+    "class_type": "AUSBOSS_NODES_Callout",
+    "_meta": {
+      "title": "Callout"
+    }
+  },
+  "41:48": {
+    "inputs": {
+      "text": "Qwen3-VL, the text encoder this workflow already loads, writes the prompt.\n###### Its seed is fixed: the same words give the same prompt."
+    },
+    "class_type": "AUSBOSS_NODES_Callout",
+    "_meta": {
+      "title": "Callout"
+    }
+  },
+  "41:202": {
+    "inputs": {
+      "switch": true
+    },
+    "class_type": "ComfySwitchNode",
+    "_meta": {
+      "title": "If/Else Switch - Picture 2 on"
+    }
+  },
+  "41:203": {
+    "inputs": {
+      "switch": true
+    },
+    "class_type": "ComfySwitchNode",
+    "_meta": {
+      "title": "If/Else Switch - Picture 3 on"
+    }
+  },
+  "41:204": {
+    "inputs": {
+      "switch": true
+    },
+    "class_type": "ComfySwitchNode",
+    "_meta": {
+      "title": "If/Else Switch - Picture 4 on"
+    }
+  },
+  "41:205": {
+    "inputs": {
+      "switch": true
+    },
+    "class_type": "ComfySwitchNode",
+    "_meta": {
+      "title": "If/Else Switch - Picture 5 on"
+    }
+  },
+  "41:206": {
+    "inputs": {
+      "switch": true
+    },
+    "class_type": "ComfySwitchNode",
+    "_meta": {
+      "title": "If/Else Switch - Picture 6 on"
+    }
+  },
+  "41:211": {
+    "inputs": {
+      "text": "Your extra pictures go on to the box that draws.\n###### An empty socket passes nothing on."
+    },
+    "class_type": "AUSBOSS_NODES_Callout",
+    "_meta": {
+      "title": "Callout"
+    }
+  },
+  "41:220": {
+    "inputs": {
+      "switch": false,
+      "on_false": [
+        "3",
+        0
+      ],
+      "on_true": [
+        "41:22",
+        0
+      ]
+    },
+    "class_type": "ComfySwitchNode",
+    "_meta": {
+      "title": "If/Else Switch - Auto prompt on: the writer. Off: your words"
+    }
+  },
+  "39:24": {
+    "inputs": {
+      "prompt": [
+        "41:220",
+        0
+      ],
+      "negative_prompt": "",
+      "resolution": 0,
+      "clip": [
+        "8",
+        0
+      ],
+      "images.image_1": [
+        "230:225",
+        0
+      ],
+      "images.image_2": [
+        "41:202",
+        0
+      ],
+      "images.image_3": [
+        "41:203",
+        0
+      ],
+      "images.image_4": [
+        "41:204",
+        0
+      ],
+      "images.image_5": [
+        "41:205",
+        0
+      ],
+      "images.image_6": [
+        "41:206",
+        0
+      ],
+      "vae": [
+        "9",
+        0
+      ]
+    },
+    "class_type": "TextEncodeQwenImage21",
+    "_meta": {
+      "title": "Text Encode Qwen Image 2.1 - Your prompt and pictures"
+    }
+  },
+  "39:25": {
+    "inputs": {
+      "switch": true,
+      "on_false": [
+        "5",
+        2
+      ],
+      "on_true": [
+        "39:24",
+        2
+      ]
+    },
+    "class_type": "ComfySwitchNode",
+    "_meta": {
+      "title": "If/Else Switch - Whose size"
+    }
+  },
+  "39:28": {
+    "inputs": {
+      "sampler_name": "euler"
+    },
+    "class_type": "KSamplerSelect",
+    "_meta": {
+      "title": "Sampler: euler"
+    }
+  },
+  "39:29": {
+    "inputs": {
+      "add_noise": true,
+      "noise_seed": [
+        "4",
+        0
+      ],
+      "cfg": 1,
+      "model": [
+        "11",
+        0
+      ],
+      "positive": [
+        "39:24",
+        0
+      ],
+      "negative": [
+        "39:24",
+        1
+      ],
+      "sampler": [
+        "39:28",
+        0
+      ],
+      "sigmas": [
+        "39:66",
+        0
+      ],
+      "latent_image": [
+        "39:25",
+        0
+      ]
+    },
+    "class_type": "SamplerCustom",
+    "_meta": {
+      "title": "Sampler - CFG 1"
+    }
+  },
+  "39:30": {
+    "inputs": {
+      "samples": [
+        "39:29",
+        0
+      ],
+      "vae": [
+        "9",
+        0
+      ]
+    },
+    "class_type": "VAEDecode",
+    "_meta": {
+      "title": "Decode"
+    }
+  },
+  "39:49": {
+    "inputs": {
+      "text": "Qwen reads your prompt, your picture as image 1, and any extra pictures as image 2 and up.\n###### The switch under it takes the size from your picture, or from Latent Size."
+    },
+    "class_type": "AUSBOSS_NODES_Callout",
+    "_meta": {
+      "title": "Callout"
+    }
+  },
+  "39:50": {
+    "inputs": {
+      "text": "25 steps come from the top level. With Fast on, Viggle's own 6 steps run instead.\n###### CFG 1 and euler; 25 steps use simple, the settings in Qwen's own template. The seed comes from the top level too. Then the picture is decoded."
+    },
+    "class_type": "AUSBOSS_NODES_Callout",
+    "_meta": {
+      "title": "Callout"
+    }
+  },
+  "39:64": {
+    "inputs": {
+      "scheduler": "simple",
+      "steps": [
+        "68",
+        0
+      ],
+      "denoise": 1,
+      "model": [
+        "11",
+        0
+      ]
+    },
+    "class_type": "BasicScheduler",
+    "_meta": {
+      "title": "Scheduler - simple, steps from the top level"
+    }
+  },
+  "39:65": {
+    "inputs": {
+      "sigmas": "1.0, 0.9731, 0.9440, 0.8784, 0.7066, 0.4453, 0"
+    },
+    "class_type": "ManualSigmas",
+    "_meta": {
+      "title": "Viggle's own 6 steps (Fast)"
+    }
+  },
+  "39:66": {
+    "inputs": {
+      "switch": false,
+      "on_false": [
+        "39:64",
+        0
+      ],
+      "on_true": [
+        "39:65",
+        0
+      ]
+    },
+    "class_type": "ComfySwitchNode",
+    "_meta": {
+      "title": "If/Else Switch - Fast or full steps"
+    }
+  },
+  "39:221": {
+    "inputs": {
+      "target_mode": "width+height",
+      "width": [
+        "230:228",
+        1
+      ],
+      "height": [
+        "230:229",
+        1
+      ],
+      "edge_length": 1024,
+      "megapixels": 1,
+      "scale_factor": 1,
+      "keep_proportion": "stretch",
+      "fill_color": "#000000",
+      "divisible_by": 1,
+      "interpolation": "lanczos",
+      "image": [
+        "39:30",
+        0
+      ]
+    },
+    "class_type": "AUSBOSS_NODES_ImageResize",
+    "_meta": {
+      "title": "Image Resize - Back to your picture's size"
+    }
+  },
+  "39:222": {
+    "inputs": {
+      "switch": true,
+      "on_false": [
+        "39:30",
+        0
+      ],
+      "on_true": [
+        "39:221",
+        0
+      ]
+    },
+    "class_type": "ComfySwitchNode",
+    "_meta": {
+      "title": "If/Else Switch - Your picture's size or the new size"
+    }
+  },
+  "39:231": {
+    "inputs": {
+      "switch": false,
+      "on_false": [
+        "39:222",
+        0
+      ],
+      "on_true": [
+        "39:30",
+        0
+      ]
+    },
+    "class_type": "ComfySwitchNode",
+    "_meta": {
+      "title": "If/Else Switch - Full size for the upscale"
+    }
+  }
+}

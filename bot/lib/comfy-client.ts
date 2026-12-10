@@ -9,6 +9,7 @@ import {
   MOM_LORA_STRENGTH,
   promptTriggersMomLora,
 } from "./generation-limits";
+import { applyAusbossGenEdit, type AusbossMode } from "./ausboss-gen-edit";
 import { findWorkflow, type WorkflowEntry } from "./workflows/catalog";
 import { comboOptions } from "./comfy-inventory";
 
@@ -29,6 +30,8 @@ export type WorkflowInputs = {
   loraStrength?: number;
   loras?: Array<{ name: string; strength: number; strengthClip?: number }>;
   disableLora?: boolean;
+  mode?: AusbossMode;
+  image?: string;
 };
 
 export type SavedLoraRef = {
@@ -43,8 +46,8 @@ export type ResolvedGraph = {
   text_encoder_type: string;
   vae: string;
   text_encoder_resolution: number;
-  width: number;
-  height: number;
+  width: number | null;
+  height: number | null;
   steps: number;
   cfg: number;
   sampler: string;
@@ -53,6 +56,8 @@ export type ResolvedGraph = {
   prompt: string;
   negative_prompt: string;
   loras: SavedLoraRef[];
+  mode: AusbossMode | null;
+  source_image: string | null;
 };
 
 export type SavedImage = {
@@ -86,6 +91,11 @@ export function buildPromptGraph(
   loraNote: string | null;
 } {
   const workflow = findWorkflow(workflowId);
+  if (workflow.execution === "reference") {
+    throw new Error(
+      `Workflow ${workflow.id} is registered for inspection only. comfy_run fills qwen21_uc_t2i and qwen21_ausboss_gen_edit only.`,
+    );
+  }
   const templatePath = join(
     dirname(fileURLToPath(import.meta.url)),
     "workflows",
@@ -93,8 +103,67 @@ export function buildPromptGraph(
   );
   const prompt = JSON.parse(readFileSync(templatePath, "utf8")) as Record<string, PromptNode>;
   const seed = inputs.seed ?? randomSeed();
+  if (workflow.execution === "ausboss") {
+    return fillAusboss(workflow, prompt, inputs, seed);
+  }
+  if (inputs.mode !== undefined || inputs.image !== undefined) {
+    throw new Error('mode and image belong to workflow qwen21_ausboss_gen_edit.');
+  }
   const loraNote = applyInputs(prompt, { ...inputs, seed });
   return { workflow, prompt, seed, resolved: resolveGraph(prompt), loraNote };
+}
+
+function fillAusboss(
+  workflow: WorkflowEntry,
+  prompt: Record<string, PromptNode>,
+  inputs: WorkflowInputs,
+  seed: number,
+): {
+  workflow: WorkflowEntry;
+  prompt: Record<string, PromptNode>;
+  seed: number;
+  resolved: ResolvedGraph;
+  loraNote: string | null;
+} {
+  const replaceLoras = inputs.disableLora === true || !!inputs.lora || (inputs.loras?.length ?? 0) > 0;
+  let lorasJson: string | undefined;
+  let overrideNote: string | null = null;
+  if (replaceLoras) {
+    const current = prompt["10"];
+    const modelName =
+      inputs.model ??
+      (current && typeof current.inputs.unet_name === "string" ? current.inputs.unet_name : "");
+    const replaced = nextLoras({ ...inputs, seed }, modelName);
+    lorasJson = JSON.stringify(replaced.loras);
+    overrideNote = replaced.note;
+  }
+  const filled = applyAusbossGenEdit(prompt, { ...inputs, seed, lorasJson });
+  const loraNode = prompt["11"];
+  return {
+    workflow,
+    prompt,
+    seed,
+    loraNote: replaceLoras ? overrideNote : filled.loraNote,
+    resolved: {
+      model: filled.model,
+      text_encoder: filled.text_encoder,
+      text_encoder_type: filled.text_encoder_type,
+      vae: filled.vae,
+      text_encoder_resolution: filled.text_encoder_resolution,
+      width: filled.width,
+      height: filled.height,
+      steps: filled.steps,
+      cfg: filled.cfg,
+      sampler: filled.sampler,
+      scheduler: filled.scheduler,
+      seed: filled.seed,
+      prompt: filled.prompt,
+      negative_prompt: filled.negative_prompt,
+      loras: parseSavedLoras(loraNode?.inputs.loras),
+      mode: filled.mode,
+      source_image: filled.source_image,
+    },
+  };
 }
 
 export async function runPromptJob(
@@ -172,6 +241,8 @@ export function resolveGraph(prompt: Record<string, PromptNode>): ResolvedGraph 
     prompt: stringInput(text, "prompt"),
     negative_prompt: stringInput(text, "negative_prompt"),
     loras: parseSavedLoras(findNode(prompt, "AUSBOSS_NODES_LoraLoader").inputs.loras),
+    mode: null,
+    source_image: null,
   };
 }
 

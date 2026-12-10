@@ -39,6 +39,8 @@ eq(classifyBaseModel("ZImageTurbo"), "other", "Z-Image");
 
 const qwenWorkflow = resolveScope({ workflow: "qwen21_uc_t2i" });
 assert(qwenWorkflow.ok && qwenWorkflow.family === "qwen-image", "workflow implies qwen-image");
+const editWorkflow = resolveScope({ workflow: "qwen21_ausboss_gen_edit" });
+assert(editWorkflow.ok && editWorkflow.family === "qwen-image", "ausboss edit graph is qwen-image");
 const refused = resolveScope({ workflow: "qwen21_uc_t2i", family: "flux" });
 assert(!refused.ok, "qwen workflow refuses flux");
 const video = resolveScope({ family: "video" });

@@ -3,7 +3,9 @@ import { defineTool } from "@grok/agent-sdk/tools";
 import * as z from "zod/v4";
 import { loadSshEnv, redactSecrets } from "../lib/ssh-env";
 import { ensureComfyTunnel } from "../lib/comfy-tunnel";
+import { assertAusbossRequest } from "../lib/ausboss-gen-edit";
 import { buildPromptGraph, runPromptJob, type SavedImage } from "../lib/comfy-client";
+import { findWorkflow } from "../lib/workflows/catalog";
 import {
   batchSchema,
   DEFAULT_SIDE,
@@ -46,6 +48,8 @@ const inputSchema = z
     disable_lora: z.boolean().optional(),
     count: batchSchema.optional(),
     confirmed: z.literal(true),
+    mode: z.enum(["generate", "edit"]).optional(),
+    image: z.string().min(1).max(200).optional(),
   })
   .superRefine((value, ctx) => {
     const message = pixelCapMessage(value.width ?? DEFAULT_SIDE, value.height ?? DEFAULT_SIDE);
@@ -55,7 +59,7 @@ const inputSchema = z
 
 export default defineTool({
   description:
-    `Generate images with ComfyUI through the SSH tunnel. Call only on a later turn, after the user has confirmed the parameter table, and pass confirmed: true. The host rejects the call without it. width and height must be multiples of 8, at most ${MAX_SIDE}, and their product at most ${MAX_PIXELS}. steps must be 1–${MAX_STEPS}. count is 1–${MAX_BATCH} and runs serially in this call. Defaults to the Qwen-Image-2.1-UC text-to-image workflow. A prompt containing the word mom on a Qwen-Image-2.1 base adds mom_face unless disable_lora or an explicit LoRA is set. Optional model, text_encoder, text_encoder_type, vae, and text_encoder_resolution override the template. Pass loras to stack several LoRAs. Does not invent workflow or model names. Never returns SSH credentials.`,
+    `Generate images with ComfyUI through the SSH tunnel. Call only on a later turn, after the user has confirmed the parameter table, and pass confirmed: true. The host rejects the call without it. width and height must be multiples of 8, at most ${MAX_SIDE}, and their product at most ${MAX_PIXELS}. steps must be 1–${MAX_STEPS}. count is 1–${MAX_BATCH} and runs serially in this call. Defaults to the Qwen-Image-2.1-UC text-to-image workflow. For qwen21_ausboss_gen_edit pass workflow and mode "generate" or "edit"; edit also requires image as a ComfyUI name such as "photo.png [input]" and does not take width or height. That workflow keeps CFG 1, euler, and simple. A prompt containing the word mom on a Qwen-Image-2.1 base adds mom_face unless disable_lora or an explicit LoRA is set. Optional model, text_encoder, text_encoder_type, vae, and text_encoder_resolution override the UC template. Pass loras to stack several LoRAs. Does not invent workflow or model names. Never returns SSH credentials.`,
   execution: "server",
   effect: "write",
   inputSchema,
@@ -63,6 +67,50 @@ export default defineTool({
     const images: SavedImage[] = [];
     const seeds: number[] = [];
     let workflow: string | null = input.workflow ?? null;
+    try {
+      const selected = findWorkflow(input.workflow);
+      if (selected.execution === "reference") {
+        return {
+          status: "error" as const,
+          workflow: selected.id,
+          seed: input.seed ?? null,
+          seeds,
+          model: input.model ?? null,
+          text_encoder: input.text_encoder ?? null,
+          vae: input.vae ?? null,
+          lora_note: null,
+          images,
+          message: `Workflow ${selected.id} is registered for inspection only. comfy_run fills qwen21_uc_t2i and qwen21_ausboss_gen_edit only.`,
+        };
+      }
+      if (selected.execution === "ausboss") {
+        assertAusbossRequest({
+          prompt: input.prompt,
+          mode: input.mode,
+          image: input.image,
+          width: input.width,
+          height: input.height,
+          cfg: input.cfg,
+          textEncoderResolution: input.text_encoder_resolution,
+        });
+      } else if (input.mode !== undefined || input.image !== undefined) {
+        throw new Error('mode and image belong to workflow qwen21_ausboss_gen_edit.');
+      }
+    } catch (error) {
+      const raw = error instanceof Error ? error.message : String(error);
+      return {
+        status: "error" as const,
+        workflow,
+        seed: input.seed ?? null,
+        seeds,
+        model: input.model ?? null,
+        text_encoder: input.text_encoder ?? null,
+        vae: input.vae ?? null,
+        lora_note: null,
+        images,
+        message: raw,
+      };
+    }
     let loraNote: string | null = null;
     try {
       const env = loadSshEnv(ctx.stateRoot);
@@ -84,6 +132,8 @@ export default defineTool({
           textEncoderType: input.text_encoder_type,
           textEncoderResolution: input.text_encoder_resolution,
           vae: input.vae,
+          mode: input.mode,
+          image: input.image,
           lora: input.lora,
           loraStrength: input.lora_strength,
           loras: input.loras?.map((lora) => ({

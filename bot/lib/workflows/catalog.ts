@@ -1,9 +1,13 @@
 export type WorkflowKind = "image" | "video";
 
+/** prompt: qwen21_uc_t2i filler. ausboss: qwen21_ausboss_gen_edit filler. reference: not executed. */
+export type WorkflowExecution = "prompt" | "ausboss" | "reference";
+
 export type WorkflowEntry = {
   id: string;
   title: string;
   kind: WorkflowKind;
+  execution: WorkflowExecution;
   file: string;
   description: string;
   /** Civitai base-model families this workflow may adopt. */
@@ -15,9 +19,20 @@ export const WORKFLOW_CATALOG: WorkflowEntry[] = [
     id: "qwen21_uc_t2i",
     title: "Qwen-Image-2.1-UC文生图",
     kind: "image",
+    execution: "prompt",
     file: "qwen21_uc_t2i.api.json",
     description:
       "Text-to-image with Qwen-Image-2.1-UC. Use when the user wants a new image and has not provided a reference image or inpaint mask.",
+    families: ["qwen-image"],
+  },
+  {
+    id: "qwen21_ausboss_gen_edit",
+    title: "Qwen Image 2.1 Generate + Edit (AusBoss)",
+    kind: "image",
+    execution: "ausboss",
+    file: "qwen21_ausboss_gen_edit.api.json",
+    description:
+      "AusBoss Qwen-Image-2.1 generate or single-image edit. comfy_run fills the prompt text, seed, steps, generate size, and an existing Comfy image name. CFG stays 1, sampler stays euler, scheduler stays simple. No upload, Fast, upscale, auto-prompt, or extra reference images.",
     families: ["qwen-image"],
   },
 ];
