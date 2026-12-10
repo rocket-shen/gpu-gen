@@ -54,6 +54,8 @@ export type AusbossFillInput = {
   vae?: string;
   cfg?: number;
   textEncoderResolution?: number;
+  sampler?: string;
+  scheduler?: string;
   /** Replaces the template LoRA list. Template toggles are skipped. */
   lorasJson?: string;
 };
@@ -85,12 +87,17 @@ export function assertAusbossRequest<T extends {
   height?: number;
   cfg?: number;
   textEncoderResolution?: number;
+  sampler?: string;
+  scheduler?: string;
 }>(input: T): asserts input is T & { mode: AusbossMode } {
   if (input.mode !== "generate" && input.mode !== "edit") {
     throw new Error('Workflow qwen21_ausboss_gen_edit requires mode "generate" or "edit".');
   }
   if (input.cfg !== undefined) {
     throw new Error("Workflow qwen21_ausboss_gen_edit keeps CFG 1. Do not pass cfg.");
+  }
+  if (input.sampler !== undefined || input.scheduler !== undefined) {
+    throw new Error("Workflow qwen21_ausboss_gen_edit keeps euler and simple. Do not pass sampler or scheduler.");
   }
   if (input.textEncoderResolution !== undefined) {
     throw new Error("Workflow qwen21_ausboss_gen_edit keeps the template text-encoder resolution. Do not pass text_encoder_resolution.");
@@ -99,7 +106,7 @@ export function assertAusbossRequest<T extends {
     if (input.width !== undefined || input.height !== undefined) {
       throw new Error("Edit mode follows the source image size. Do not pass width or height.");
     }
-    parseComfyImageName(input.image);
+    acceptImageRef(input.image);
     return;
   }
   if (input.image !== undefined) {
@@ -107,7 +114,60 @@ export function assertAusbossRequest<T extends {
   }
 }
 
-/** Comfy image combo, for example `photo.png [input]`. The file must already be on the server. */
+const IMAGE_EXT = /\.(png|jpe?g|webp|gif|bmp)$/i;
+const SECRET_NAME = /^(ssh|civitai|hf)\.env$/i;
+
+/** A Comfy combo name, or a local path that comfy_run uploads before filling the graph. */
+export type ImageRef = { kind: "comfy"; name: string } | { kind: "local"; path: string };
+
+export function acceptImageRef(value: string | undefined): ImageRef {
+  if (!value || !value.trim()) {
+    throw new Error(
+      'Edit mode requires image: a ComfyUI name such as "photo.png [input]", or a local image path to upload.',
+    );
+  }
+  const trimmed = value.trim();
+  if (/ \[(input|output|temp)\]$/i.test(trimmed)) {
+    return { kind: "comfy", name: parseComfyImageName(trimmed) };
+  }
+  return { kind: "local", path: localImageCandidate(trimmed) };
+}
+
+/** Path shape only. Existence, size, and the state-directory jail are checked at upload. */
+export function localImageCandidate(value: string): string {
+  const path = value.trim();
+  const looksPath =
+    /^[a-zA-Z]:[\\/]/.test(path) ||
+    path.startsWith("\\\\") ||
+    path.startsWith("/") ||
+    path.startsWith("./") ||
+    path.startsWith(".\\") ||
+    path.includes("/") ||
+    path.includes("\\");
+  if (!looksPath) {
+    throw new Error(
+      'image must be a ComfyUI name such as "photo.png [input]" or a local image path. A bare filename is not uploaded.',
+    );
+  }
+  if (path.includes("\0")) throw new Error("image path contains a null character.");
+  const base = path.split(/[/\\]/).pop() ?? "";
+  if (
+    !base ||
+    base === "." ||
+    base === ".." ||
+    SECRET_NAME.test(base) ||
+    /\.env$/i.test(base) ||
+    /\.(pem|key)$/i.test(base)
+  ) {
+    throw new Error("Refusing to upload this file.");
+  }
+  if (!IMAGE_EXT.test(base)) {
+    throw new Error("A local image must be png, jpg, jpeg, webp, gif, or bmp.");
+  }
+  return path;
+}
+
+/** Comfy image combo, for example `photo.png [input]`. Local files are uploaded before this parser runs. */
 export function parseComfyImageName(value: string | undefined): string {
   if (!value || !value.trim()) {
     throw new Error('Edit mode requires image, a ComfyUI image name such as "photo.png [input]" or "photo.png [output]". Nothing is uploaded.');

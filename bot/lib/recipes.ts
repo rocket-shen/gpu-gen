@@ -30,8 +30,29 @@ export type Recipe = {
   images: Array<{ filename: string; localPath: string }>;
 };
 
+export type FailedRecipe = {
+  id: string;
+  savedAt: string;
+  workflow: string;
+  prompt: string;
+  reason: string;
+  model: string;
+  sampler: string;
+  scheduler: string;
+  steps: number | null;
+  cfg: number | null;
+  seed: number | null;
+  width: number | null;
+  height: number | null;
+  mode: string | null;
+};
+
 export function recipesPath(stateRoot: string): string {
   return join(stateRoot, "recipes.jsonl");
+}
+
+export function failuresPath(stateRoot: string): string {
+  return join(stateRoot, "failures.jsonl");
 }
 
 export function saveRecipe(
@@ -152,6 +173,110 @@ export function listRecipes(
   return filtered.slice(0, options.limit ?? 10);
 }
 
+export function saveFailure(
+  stateRoot: string,
+  failure: {
+    workflow: string;
+    prompt: string;
+    reason: string;
+    id?: string;
+    savedAt?: string;
+    model?: string;
+    sampler?: string;
+    scheduler?: string;
+    steps?: number | null;
+    cfg?: number | null;
+    seed?: number | null;
+    width?: number | null;
+    height?: number | null;
+    mode?: string | null;
+  },
+): { failure: FailedRecipe; duplicate: boolean } {
+  const record: FailedRecipe = {
+    id: failure.id ?? newFailureId(),
+    savedAt: failure.savedAt ?? new Date().toISOString(),
+    workflow: failure.workflow,
+    prompt: failure.prompt,
+    reason: failure.reason.trim(),
+    model: failure.model ?? "",
+    sampler: failure.sampler ?? "",
+    scheduler: failure.scheduler ?? "",
+    steps: failure.steps ?? null,
+    cfg: failure.cfg ?? null,
+    seed: failure.seed ?? null,
+    width: failure.width ?? null,
+    height: failure.height ?? null,
+    mode: failure.mode ?? null,
+  };
+  if (!record.reason) throw new Error("A rejected recipe needs a reason.");
+  const existing = listFailures(stateRoot, { limit: "all" }).find(
+    (item) => failureSignature(item) === failureSignature(record),
+  );
+  if (existing) return { failure: existing, duplicate: true };
+  appendFileSync(failuresPath(stateRoot), `${JSON.stringify(record)}\n`, "utf8");
+  return { failure: record, duplicate: false };
+}
+
+export function listFailures(
+  stateRoot: string,
+  options: { workflow?: string; limit?: number | "all" } = {},
+): FailedRecipe[] {
+  const file = failuresPath(stateRoot);
+  if (!existsSync(file)) return [];
+  const records: FailedRecipe[] = [];
+  for (const line of readFileSync(file, "utf8").split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    try {
+      const parsed = JSON.parse(line) as Partial<FailedRecipe> & { workflow: string; prompt: string; reason: string };
+      if (!parsed.reason?.trim()) continue;
+      records.push({
+        id: parsed.id ?? "",
+        savedAt: parsed.savedAt ?? "",
+        workflow: parsed.workflow,
+        prompt: parsed.prompt,
+        reason: parsed.reason,
+        model: parsed.model ?? "",
+        sampler: parsed.sampler ?? "",
+        scheduler: parsed.scheduler ?? "",
+        steps: parsed.steps ?? null,
+        cfg: parsed.cfg ?? null,
+        seed: parsed.seed ?? null,
+        width: parsed.width ?? null,
+        height: parsed.height ?? null,
+        mode: parsed.mode ?? null,
+      });
+    } catch {
+      // skip a malformed line
+    }
+  }
+  const workflow = options.workflow?.trim();
+  const filtered = workflow ? records.filter((item) => item.workflow === workflow) : records;
+  filtered.sort((a, b) => b.savedAt.localeCompare(a.savedAt));
+  if (options.limit === "all") return filtered;
+  return filtered.slice(0, options.limit ?? 10);
+}
+
+function failureSignature(failure: FailedRecipe): string {
+  return JSON.stringify({
+    workflow: failure.workflow,
+    prompt: failure.prompt,
+    reason: failure.reason,
+    model: failure.model,
+    sampler: failure.sampler,
+    scheduler: failure.scheduler,
+    steps: failure.steps,
+    cfg: failure.cfg,
+    seed: failure.seed,
+    width: failure.width,
+    height: failure.height,
+    mode: failure.mode,
+  });
+}
+
 function newRecipeId(): string {
   return `rcp_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function newFailureId(): string {
+  return `fail_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
 }

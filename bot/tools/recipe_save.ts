@@ -1,57 +1,128 @@
 import { defineTool } from "@grok/agent-sdk/tools";
 import * as z from "zod/v4";
 import { pixelCapMessage, sideSchema, stepsSchema } from "../lib/generation-limits";
-import { saveRecipe } from "../lib/recipes";
+import { saveFailure, saveRecipe } from "../lib/recipes";
 
-const inputSchema = z.object({
+const keepSchema = z
+  .object({
+    verdict: z.literal("keep").optional(),
+    workflow: z.string().min(1),
+    model: z.string().min(1),
+    text_encoder: z.string().min(1),
+    text_encoder_type: z.string().min(1).optional(),
+    vae: z.string().min(1).optional(),
+    text_encoder_resolution: z.number().int().positive().optional(),
+    prompt: z.string().min(1),
+    negative_prompt: z.string(),
+    width: sideSchema,
+    height: sideSchema,
+    steps: stepsSchema,
+    cfg: z.number().positive(),
+    sampler: z.string().min(1),
+    scheduler: z.string().min(1),
+    seed: z.number().int().nonnegative(),
+    loras: z
+      .array(
+        z.object({
+          name: z.string().min(1),
+          strength: z.number(),
+          strength_clip: z.number().optional(),
+        }),
+      )
+      .default([]),
+    images: z
+      .array(
+        z.object({
+          filename: z.string().min(1),
+          localPath: z.string().min(1),
+        }),
+      )
+      .default([]),
+    note: z.string().optional(),
+  })
+  .superRefine((value, ctx) => {
+    const message = pixelCapMessage(value.width, value.height);
+    if (!message) return;
+    ctx.addIssue({ code: "custom", message, path: ["width"] });
+  });
+
+const rejectSchema = z.object({
+  verdict: z.literal("reject"),
   workflow: z.string().min(1),
-  model: z.string().min(1),
-  text_encoder: z.string().min(1),
-  text_encoder_type: z.string().min(1).optional(),
-  vae: z.string().min(1).optional(),
-  text_encoder_resolution: z.number().int().positive().optional(),
   prompt: z.string().min(1),
-  negative_prompt: z.string(),
-  width: sideSchema,
-  height: sideSchema,
-  steps: stepsSchema,
-  cfg: z.number().positive(),
-  sampler: z.string().min(1),
-  scheduler: z.string().min(1),
-  seed: z.number().int().nonnegative(),
-  loras: z
-    .array(
-      z.object({
-        name: z.string().min(1),
-        strength: z.number(),
-        strength_clip: z.number().optional(),
-      }),
-    )
-    .default([]),
-  images: z
-    .array(
-      z.object({
-        filename: z.string().min(1),
-        localPath: z.string().min(1),
-      }),
-    )
-    .default([]),
-  note: z.string().optional(),
-}).superRefine((value, ctx) => {
-  const message = pixelCapMessage(value.width, value.height);
-  if (!message) return;
-  ctx.addIssue({ code: "custom", message, path: ["width"] });
+  reason: z.string().min(1).max(500),
+  model: z.string().min(1).optional(),
+  sampler: z.string().min(1).max(64).optional(),
+  scheduler: z.string().min(1).max(64).optional(),
+  steps: stepsSchema.optional(),
+  cfg: z.number().positive().optional(),
+  seed: z.number().int().nonnegative().optional(),
+  width: sideSchema.optional(),
+  height: sideSchema.optional(),
+  mode: z.enum(["generate", "edit"]).optional(),
 });
+
+const inputSchema = z.union([rejectSchema, keepSchema]);
 
 export default defineTool({
   description:
-    "Save a highly rated generation recipe for later reference. Call only after the user clearly praises a finished image. Stores workflow, model, text encoder, VAE, prompts, size, sampler settings, seed, LoRAs, and output paths. Copy these fields from the comfy_run result. The host rejects image paths that are missing or outside the outputs directory, and it does not append a second copy when the same parameters are already saved. Never stores secrets.",
+    "Save a generation recipe. Call with the default verdict after the user clearly praises a finished image, copying fields from the comfy_run result. Call with verdict reject and a reason when the user clearly dislikes a result; that record is separate and recipe_list will not return it unless asked. The host rejects praise image paths that are missing or outside the outputs directory, and it does not append a second copy of the same parameters. Never stores secrets.",
   execution: "server",
   effect: "write",
   inputSchema,
   async execute(input, ctx) {
+    if (input.verdict === "reject") {
+      try {
+        const saved = saveFailure(ctx.stateRoot, {
+          workflow: input.workflow,
+          prompt: input.prompt,
+          reason: input.reason,
+          model: input.model,
+          sampler: input.sampler,
+          scheduler: input.scheduler,
+          steps: input.steps,
+          cfg: input.cfg,
+          seed: input.seed,
+          width: input.width,
+          height: input.height,
+          mode: input.mode,
+        });
+        if (saved.duplicate) {
+          return {
+            status: "exists" as const,
+            id: saved.failure.id,
+            savedAt: saved.failure.savedAt,
+            model: saved.failure.model || null,
+            text_encoder: null,
+            vae: null,
+            message: `Rejected attempt ${saved.failure.id} already stores this note.`,
+          };
+        }
+        return {
+          status: "ok" as const,
+          id: saved.failure.id,
+          savedAt: saved.failure.savedAt,
+          model: saved.failure.model || null,
+          text_encoder: null,
+          vae: null,
+          message: `Saved rejected attempt ${saved.failure.id}. recipe_list will not offer it as a default.`,
+        };
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        return {
+          status: "error" as const,
+          id: null,
+          savedAt: null,
+          model: input.model ?? null,
+          text_encoder: null,
+          vae: null,
+          message,
+        };
+      }
+    }
     try {
-      const saved = saveRecipe(ctx.stateRoot, input);
+      const { verdict: _verdict, ...recipe } = input;
+      const saved = saveRecipe(ctx.stateRoot, recipe);
       if (saved.duplicate) {
         return {
           status: "exists" as const,

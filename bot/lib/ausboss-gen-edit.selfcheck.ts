@@ -1,3 +1,4 @@
+import { acceptImageRef, assertAusbossRequest } from "./ausboss-gen-edit";
 import { buildPromptGraph } from "./comfy-client";
 
 function assert(condition: unknown, message: string): void {
@@ -137,10 +138,50 @@ throws(
   "qwen21_ausboss_gen_edit",
 );
 
+const localRef = acceptImageRef("C:\\photos\\cat.png");
+assert(localRef.kind === "local" && localRef.path === "C:\\photos\\cat.png", "local image path");
+assertAusbossRequest({ mode: "edit", image: "C:\\photos\\cat.png" });
+throws(
+  () =>
+    buildPromptGraph("qwen21_ausboss_gen_edit", {
+      prompt: "x",
+      mode: "edit",
+      image: "C:\\photos\\cat.png",
+      seed: 1,
+    }),
+  "no path",
+);
+throws(() => acceptImageRef("cat.png"), "bare filename");
+throws(() => acceptImageRef("C:\\secrets\\ssh.env"), "Refusing");
+
 const t2i = buildPromptGraph(undefined, { prompt: "hello", seed: 3 });
 eq(t2i.workflow.id, "qwen21_uc_t2i", "default workflow stays text to image");
 eq(t2i.resolved.prompt, "hello", "text to image prompt");
 eq(t2i.resolved.mode, null, "text to image has no ausboss mode");
 eq(t2i.resolved.width, 1024, "text to image width");
+eq(t2i.resolved.sampler, "er_sde", "sampler stays on the template");
+eq(t2i.resolved.scheduler, "beta", "scheduler stays on the template");
+eq(t2i.prompt["8"]?.inputs.denoise, 1, "denoise stays on the template");
+
+const tuned = buildPromptGraph(undefined, { prompt: "hello", seed: 3, sampler: "euler", scheduler: "simple" });
+eq(tuned.resolved.sampler, "euler", "sampler override");
+eq(tuned.resolved.scheduler, "simple", "scheduler override");
+eq(tuned.resolved.cfg, 2.5, "cfg stays on the template when omitted");
+eq(tuned.prompt["8"]?.inputs.denoise, 1, "denoise stays when sampler changes");
+
+throws(
+  () => buildPromptGraph(undefined, { prompt: "hello", seed: 1, sampler: "euler;rm" }),
+  "sampler",
+);
+throws(
+  () =>
+    buildPromptGraph("qwen21_ausboss_gen_edit", {
+      prompt: "x",
+      mode: "generate",
+      seed: 1,
+      sampler: "euler",
+    }),
+  "euler and simple",
+);
 
 console.log("ausboss gen-edit selfcheck ok");

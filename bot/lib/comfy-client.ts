@@ -2,8 +2,6 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  assertGenerationSize,
-  assertSteps,
   modelAcceptsMomLora,
   MOM_LORA_NAME,
   MOM_LORA_STRENGTH,
@@ -12,6 +10,12 @@ import {
 import { applyAusbossGenEdit, type AusbossMode } from "./ausboss-gen-edit";
 import { findWorkflow, type WorkflowEntry } from "./workflows/catalog";
 import { comboOptions } from "./comfy-inventory";
+import {
+  applyPromptBinding,
+  boundNode,
+  readBoundNumber,
+  readBoundString,
+} from "./workflow-bind";
 
 export type WorkflowInputs = {
   prompt: string;
@@ -32,6 +36,8 @@ export type WorkflowInputs = {
   disableLora?: boolean;
   mode?: AusbossMode;
   image?: string;
+  sampler?: string;
+  scheduler?: string;
 };
 
 export type SavedLoraRef = {
@@ -109,8 +115,14 @@ export function buildPromptGraph(
   if (inputs.mode !== undefined || inputs.image !== undefined) {
     throw new Error('mode and image belong to workflow qwen21_ausboss_gen_edit.');
   }
-  const loraNote = applyInputs(prompt, { ...inputs, seed });
-  return { workflow, prompt, seed, resolved: resolveGraph(prompt), loraNote };
+  const binding = workflow.binding;
+  if (!binding) throw new Error(`Workflow ${workflow.id} has no parameter binding.`);
+  applyPromptBinding(prompt, binding, { ...inputs, seed });
+  const modelName = readBoundString(prompt, binding.model);
+  const lora = boundNode(prompt, binding.loras);
+  const resolvedLoras = nextLoras({ ...inputs, seed }, modelName);
+  lora.inputs.loras = JSON.stringify(resolvedLoras.loras);
+  return { workflow, prompt, seed, resolved: resolveBound(prompt, binding), loraNote: resolvedLoras.note };
 }
 
 function fillAusboss(
@@ -218,64 +230,26 @@ export async function listLoaderChoices(localBaseUrl: string): Promise<{
   return { models, text_encoders, vaes, loras };
 }
 
-export function resolveGraph(prompt: Record<string, PromptNode>): ResolvedGraph {
-  const unet = findNode(prompt, "UNETLoader");
-  const clip = findNode(prompt, "CLIPLoader");
-  const vae = findNode(prompt, "VAELoader");
-  const text = findNode(prompt, "TextEncodeQwenImage21");
-  const latent = findNode(prompt, "EmptyLatentImage");
-  const sampler = findNode(prompt, "KSampler");
+function resolveBound(prompt: Record<string, PromptNode>, binding: NonNullable<WorkflowEntry["binding"]>): ResolvedGraph {
   return {
-    model: stringInput(unet, "unet_name"),
-    text_encoder: stringInput(clip, "clip_name"),
-    text_encoder_type: stringInput(clip, "type"),
-    vae: stringInput(vae, "vae_name"),
-    text_encoder_resolution: numberInput(text, "resolution"),
-    width: numberInput(latent, "width"),
-    height: numberInput(latent, "height"),
-    steps: numberInput(sampler, "steps"),
-    cfg: numberInput(sampler, "cfg"),
-    sampler: stringInput(sampler, "sampler_name"),
-    scheduler: stringInput(sampler, "scheduler"),
-    seed: numberInput(sampler, "seed"),
-    prompt: stringInput(text, "prompt"),
-    negative_prompt: stringInput(text, "negative_prompt"),
-    loras: parseSavedLoras(findNode(prompt, "AUSBOSS_NODES_LoraLoader").inputs.loras),
+    model: readBoundString(prompt, binding.model),
+    text_encoder: readBoundString(prompt, binding.textEncoder),
+    text_encoder_type: readBoundString(prompt, binding.textEncoderType),
+    vae: readBoundString(prompt, binding.vae),
+    text_encoder_resolution: readBoundNumber(prompt, binding.textEncoderResolution),
+    width: readBoundNumber(prompt, binding.width),
+    height: readBoundNumber(prompt, binding.height),
+    steps: readBoundNumber(prompt, binding.steps),
+    cfg: readBoundNumber(prompt, binding.cfg),
+    sampler: readBoundString(prompt, binding.sampler),
+    scheduler: readBoundString(prompt, binding.scheduler),
+    seed: readBoundNumber(prompt, binding.seed),
+    prompt: readBoundString(prompt, binding.prompt),
+    negative_prompt: readBoundString(prompt, binding.negativePrompt),
+    loras: parseSavedLoras(boundNode(prompt, binding.loras).inputs.loras),
     mode: null,
     source_image: null,
   };
-}
-
-function applyInputs(prompt: Record<string, PromptNode>, inputs: WorkflowInputs & { seed: number }): string | null {
-  const text = findNode(prompt, "TextEncodeQwenImage21");
-  text.inputs.prompt = inputs.prompt;
-  if (inputs.negativePrompt !== undefined) text.inputs.negative_prompt = inputs.negativePrompt;
-  if (inputs.textEncoderResolution !== undefined) text.inputs.resolution = inputs.textEncoderResolution;
-
-  const latent = findNode(prompt, "EmptyLatentImage");
-  if (inputs.width !== undefined) latent.inputs.width = inputs.width;
-  if (inputs.height !== undefined) latent.inputs.height = inputs.height;
-  assertGenerationSize(numberInput(latent, "width"), numberInput(latent, "height"));
-
-  const sampler = findNode(prompt, "KSampler");
-  sampler.inputs.seed = inputs.seed;
-  if (inputs.steps !== undefined) sampler.inputs.steps = inputs.steps;
-  if (inputs.cfg !== undefined) sampler.inputs.cfg = inputs.cfg;
-  assertSteps(numberInput(sampler, "steps"));
-
-  if (inputs.model) findNode(prompt, "UNETLoader").inputs.unet_name = inputs.model;
-
-  const clip = findNode(prompt, "CLIPLoader");
-  if (inputs.textEncoder) clip.inputs.clip_name = inputs.textEncoder;
-  if (inputs.textEncoderType) clip.inputs.type = inputs.textEncoderType;
-
-  if (inputs.vae) findNode(prompt, "VAELoader").inputs.vae_name = inputs.vae;
-
-  const modelName = stringInput(findNode(prompt, "UNETLoader"), "unet_name");
-  const lora = findNode(prompt, "AUSBOSS_NODES_LoraLoader");
-  const resolved = nextLoras(inputs, modelName);
-  lora.inputs.loras = JSON.stringify(resolved.loras);
-  return resolved.note;
 }
 
 function nextLoras(
@@ -349,22 +323,6 @@ function parseSavedLoras(raw: unknown): SavedLoraRef[] {
   } catch {
     return [];
   }
-}
-
-function findNode(prompt: Record<string, PromptNode>, classType: string): PromptNode {
-  const node = Object.values(prompt).find((item) => item.class_type === classType);
-  if (!node) throw new Error(`Workflow is missing a ${classType} node.`);
-  return node;
-}
-
-function stringInput(node: PromptNode, key: string): string {
-  const value = node.inputs[key];
-  return typeof value === "string" ? value : String(value ?? "");
-}
-
-function numberInput(node: PromptNode, key: string): number {
-  const value = node.inputs[key];
-  return typeof value === "number" ? value : Number(value ?? 0);
 }
 
 async function loraChoices(localBaseUrl: string): Promise<string[]> {

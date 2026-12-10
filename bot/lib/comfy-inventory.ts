@@ -114,6 +114,10 @@ export async function probeLoras(base: string): Promise<LoaderSnapshot> {
   return primary;
 }
 
+export async function installedClassNames(base: string): Promise<string[]> {
+  return cachedClassNames(base);
+}
+
 export async function nodePresence(base: string, classes: string[]): Promise<Record<string, boolean>> {
   const cached = readClassCache(base);
   if (cached) {

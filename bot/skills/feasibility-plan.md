@@ -13,7 +13,7 @@ description: 用户提出视频、放大、Fast、多张参考图，或需求超
 3. 对每条路线，列出它需要的 `class_type`，调用一次 `comfy_capabilities`，传 `require_nodes`。不确定节点叫什么时先用 `node_search`。
 4. 把需要的 UNET、Checkpoint、文本编码器、VAE、CLIP vision、LoRA 与 `models` 逐项对照。`state: ok` 的 `files` 里有该文件，或 `hf_model` 的 `local` 为 `exact` / `fuzzy`，算已有，并写出本地文件名（fuzzy 用 `local_name`）。`state: not_installed`，或 `ok` 的列表里没有该文件，算缺，并给出检索返回的候选和大小。`state: unavailable` 写「未核对」，不要当成没安装。
 5. 显存：把 `devices[].vramTotalMb` 和候选权重的 `size_gb` 放在一起看。权重大于显存约 70% 时，写「可能需要量化或卸载，需实测」。没有大小或没有显存数据就写「未核对」。这个比较只是提示，不能单独写成不可行。不要给出具体耗时或帧率承诺。
-6. 若 `gpu_files` 里已有同类工作流 JSON，优先复用它，并指出要改的节点输入。读工作流后只摘 `class_type` 和模型文件名。
+6. 若 `gpu_files` 里已有同类工作流 JSON，优先复用它，并指出要改的节点输入。读工作流后只摘 `class_type` 和模型文件名。Comfy 开着时，对已登记工作流调用 `workflow_lint`。它不排队、不生成。连不上就写未核对，不要写成缺文件。
 
 ## 输出格式
 
