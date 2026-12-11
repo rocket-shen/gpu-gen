@@ -106,10 +106,32 @@ assert(listed.content.includes("Allowed roots: /data/comfy"), "missing path name
 assert(!listed.content.includes("secret"), "escaped realpath is dropped");
 assert(/outside|blocked/.test(listed.content), "escaped realpath is an error");
 assert(!listed.empty, "a kept file is not an empty report");
+assert(!listed.truncated, "a complete listing is not truncated");
+assert(listed.content.indexOf("# /data/comfy/models") < listed.content.indexOf("a.safetensors"), "header stays above rows");
+
+const cut = assembleListReport(
+  [
+    "##BEGIN\t/data/comfy/output\t/data/comfy/output",
+    "f\t10\t2026-01-01\tQwen21_UC_00081_.png\t",
+    "##TRUNC\t1842\t400",
+    "##END",
+  ].join("\n"),
+  roots,
+);
+assert(cut.truncated, "remote cap sets truncated");
+assert(cut.content.includes("showing 1 of 1842"), "truncated note names the total");
+assert(cut.content.indexOf("truncated:") < cut.content.indexOf("Qwen21_UC_00081_.png"), "truncated note is above the rows");
+assert(cut.content.includes("glob"), "truncated note tells the caller to filter by name");
 
 const command = listCommand(["/data/o'brien"]);
 assert(command.includes(`list_dir ${shq("/data/o'brien")}`), "list path is one quoted argument");
 assert(command.includes("realpath -e"), "list resolves the path before find");
+assert(!command.includes("-name"), "unfiltered list does not add -name");
+assert(command.includes("##TRUNC"), "list reports when head cuts the directory");
+
+const named = listCommand(["/data/comfy/output"], "qwen21_restore_00081.png");
+assert(named.includes(`-name ${shq("qwen21_restore_00081.png")}`), "filename check is a find -name filter");
+assert(isOneShellWord(shq("qwen21_restore_00081.png")), "filename glob is one shell word");
 assert(comfyTunnelRefusal("channel 1: open failed: connect failed: Connection refused"), "refused tunnel");
 assert(!comfyTunnelRefusal("Warning: Permanently added"), "host key notice is not a refusal");
 

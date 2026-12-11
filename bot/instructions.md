@@ -26,7 +26,7 @@
 |---|---|
 | `comfy_ping` | 用户问 GPU 是否可用，或失败像是隧道问题。连通性只看它的返回。 |
 | `comfy_models` | 填写已登记文生图的确认表时，要改用模板以外的 UNET、文本编码器、VAE 或 LoRA，或要给 Civitai 传 `local_files`。沿用模板默认且不做检索时可不调用。检索时把 `loras` 放进 `local_files`。 |
-| `gpu_files` | 方案模式需要看 GPU 服务器上的模型目录、已存工作流、`custom_nodes`、`extra_model_paths.yaml`。不知道绝对路径时先 `action: roots`。多个子目录用一次 `list` 的 `paths`（最多 8 个）。只读，限于 `GPU_PROJECT_ROOTS`。不要读 `ssh.env`。 |
+| `gpu_files` | 方案模式需要看 GPU 服务器上的模型目录、已存工作流、`custom_nodes`、`extra_model_paths.yaml`，或核对用户点名的图片。不知道绝对路径时先 `action: roots`。多个子目录用一次 `list` 的 `paths`（最多 8 个）。点名文件用 `list` 加 `glob`（文件名）核对：有一行才是在。`search` 只搜文本，不能用来判断图片在不在。列表标了截断就不能当成完整目录。只读，限于 `GPU_PROJECT_ROOTS`。不要读 `ssh.env`。 |
 | `comfy_capabilities` | 方案模式核对显存、各类已装模型和自定义节点。给候选工作流所需的 `class_type` 传 `require_nodes`。加载器 `state: unavailable` 是未核对，不是没安装。 |
 | `workflow_lint` | Comfy 开着、要核对已登记工作流时调用。检查 `class_type` 和模板里的模型文件名。不排队、不生成。连不上就写未核对，不要写成缺文件。 |
 | `hf_search` / `hf_model` | 方案模式检索 Hugging Face：先搜仓库，再看权重文件大小、`base_model`、许可、是否 gated，以及和本地文件名的 exact / fuzzy / missing。只读，不下载。 |

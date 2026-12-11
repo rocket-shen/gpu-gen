@@ -57,15 +57,18 @@ export function isUnderRoots(path: string, roots: readonly string[]): boolean {
 /**
  * Turn one multi-directory list transcript into model-facing text.
  * A path that fails realpath or escapes the roots becomes an ERROR line.
- * Other sections are kept.
+ * Other sections are kept. ##TRUNC means the remote listing was cut;
+ * the note is placed at the top of that section so a partial list
+ * cannot be read as the whole directory.
  */
 export function assembleListReport(
   stdout: string,
   roots: readonly string[],
-): { content: string; empty: boolean } {
+): { content: string; empty: boolean; truncated: boolean } {
   const blocks: string[] = [];
   let sawEntry = false;
-  let current: { lexical: string; real: string; rows: string[] } | null = null;
+  let truncated = false;
+  let current: { lexical: string; real: string; rows: string[]; total: number | null } | null = null;
 
   const flush = () => {
     if (!current) return;
@@ -77,9 +80,16 @@ export function assembleListReport(
     } else if (current.rows.length === 0) {
       blocks.push(`# ${current.real}`, "(empty)");
     } else {
-      blocks.push(`# ${current.real}`, ...current.rows);
+      const note =
+        current.total == null
+          ? []
+          : [
+              `(truncated: showing ${current.rows.length} of ${current.total} entries, sorted by name. This is not the full directory. A name missing here may still exist. Call list again with glob set to the filename.)`,
+            ];
+      blocks.push(`# ${current.real}`, ...note, ...current.rows);
       sawEntry = true;
     }
+    if (current.total != null) truncated = true;
     current = null;
   };
 
@@ -95,7 +105,12 @@ export function assembleListReport(
     if (line.startsWith("##BEGIN\t")) {
       flush();
       const parts = line.split("\t");
-      current = { lexical: parts[1] ?? "", real: parts[2] ?? "", rows: [] };
+      current = { lexical: parts[1] ?? "", real: parts[2] ?? "", rows: [], total: null };
+      continue;
+    }
+    if (line.startsWith("##TRUNC\t")) {
+      const total = Number(line.split("\t")[1]);
+      if (current && Number.isFinite(total)) current.total = total;
       continue;
     }
     if (line === "##END") {
@@ -105,7 +120,7 @@ export function assembleListReport(
     if (current && line.length > 0) current.rows.push(line);
   }
   flush();
-  return { content: blocks.join("\n"), empty: !sawEntry };
+  return { content: blocks.join("\n"), empty: !sawEntry, truncated };
 }
 
 /** Defence in depth: mask obvious secrets in file text returned to the model. */
