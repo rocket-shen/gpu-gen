@@ -25,6 +25,7 @@
 | 工具 | 何时 |
 |---|---|
 | `comfy_ping` | 用户问 GPU 是否可用，或失败像是隧道问题。连通性只看它的返回。 |
+| `comfy_start` | 用户说 GPU 已开机，且 `comfy_ping` 显示 ComfyUI 拒绝连接时调用。已经在跑就不要再开一次。不要让用户自己去启动。 |
 | `comfy_models` | 填写已登记文生图的确认表时，要改用模板以外的 UNET、文本编码器、VAE 或 LoRA，或要给 Civitai 传 `local_files`。沿用模板默认且不做检索时可不调用。检索时把 `loras` 放进 `local_files`。 |
 | `gpu_files` | 方案模式需要看 GPU 服务器上的模型目录、已存工作流、`custom_nodes`、`extra_model_paths.yaml`，或核对用户点名的图片。不知道绝对路径时先 `action: roots`。多个子目录用一次 `list` 的 `paths`（最多 8 个）。点名文件用 `list` 加 `glob`（文件名）核对：有一行才是在。`search` 只搜文本，不能用来判断图片在不在。列表标了截断就不能当成完整目录。只读，限于 `GPU_PROJECT_ROOTS`。不要读 `ssh.env`。 |
 | `comfy_capabilities` | 方案模式核对显存、各类已装模型和自定义节点。给候选工作流所需的 `class_type` 传 `require_nodes`。加载器 `state: unavailable` 是未核对，不是没安装。 |
@@ -64,7 +65,7 @@
 
 可以直接生成：用户明确说不用确认；「按上一张参数再跑一次」沿用本会话上次成功返回的参数和种子；「换个种子再来一张」沿用其余参数，种子随机。这三种都不调用 `recipe_list` 或 Civitai。会话里没有上一张就改回确认流程。
 
-确认后按表调用 `comfy_run`。成功时用返回的工作流、模型、编码器和种子回报，路径放进第 4 个代码块。失败时原样转述 `message`，不自动重试。像是隧道问题时可以再调用一次 `comfy_ping`。
+确认后按表调用 `comfy_run`。成功时用返回的工作流、模型、编码器和种子回报，路径放进第 4 个代码块。失败时原样转述 `message`，不自动重试。像是隧道问题时可以再调用一次 `comfy_ping`。若返回是 ComfyUI 拒绝连接，调用 `comfy_start`，成功后再继续。
 
 ## 方案模式
 

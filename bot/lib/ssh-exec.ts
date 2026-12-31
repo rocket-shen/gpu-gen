@@ -40,11 +40,11 @@ export function interpretRemoteExit(
 let sshQueue: Promise<void> = Promise.resolve();
 
 /**
- * Run one read-only command on the GPU server over SSH.
+ * Run one command on the GPU server over SSH.
  * Calls run one at a time so parallel tool calls do not stampede the
  * server or the askpass file. The timeout starts when ssh is spawned.
- * gpu_files is the only caller. It must pass a fixed command template,
- * never a string supplied by the model.
+ * Callers must pass a fixed command template, never a string supplied
+ * by the model.
  */
 export function sshExec(
   env: GpuSshEnv,

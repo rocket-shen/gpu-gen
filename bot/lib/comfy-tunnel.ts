@@ -8,7 +8,8 @@ import { redactSecrets, type GpuSshEnv } from "./ssh-env";
 const LOCAL_HOST = "127.0.0.1";
 const LOCAL_PORT = 16006;
 const REMOTE_COMFY_HOST = "127.0.0.1";
-const REMOTE_COMFY_PORT = 6006;
+export const COMFY_REMOTE_PORT = 6006;
+const REMOTE_COMFY_PORT = COMFY_REMOTE_PORT;
 const CONNECT_TIMEOUT_MS = 30_000;
 const TUNNEL_FAILURE_MS = 20_000;
 
@@ -64,6 +65,11 @@ function registerTunnelCleanup(): void {
 
 export function comfyLocalBaseUrl(): string {
   return `http://${LOCAL_HOST}:${LOCAL_PORT}`;
+}
+
+/** Drop the 20s refusal cache so a start can open a new tunnel immediately. */
+export function clearComfyTunnelFailure(): void {
+  tunnelFailure = null;
 }
 
 export function ensureComfyTunnel(
