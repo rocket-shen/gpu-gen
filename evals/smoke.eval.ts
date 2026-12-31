@@ -10,7 +10,7 @@ export default defineEval({
     t.succeeded();
     t.calledTool("draft_generation", {
       input: { kind: "image" },
-      output: { status: "not_connected" },
+      output: { status: "draft" },
     });
   },
 });

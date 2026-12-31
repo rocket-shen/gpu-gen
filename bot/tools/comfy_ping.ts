@@ -43,12 +43,12 @@ export default defineTool({
           : "SSH tunnel is up and ComfyUI responded, but no GPU devices were listed.",
       };
     } catch (error) {
-        let secret = "";
-        try {
-            secret = loadSshEnv(ctx.stateRoot).password;
-        } catch {
-            // The env file itself may be the failure.
-        }  
+      let secret = "";
+      try {
+        secret = loadSshEnv(ctx.stateRoot).password;
+      } catch {
+        // The env file itself may be the failure.
+      }
       const raw = error instanceof Error ? error.message : String(error);
       return {
         status: "error",
@@ -57,7 +57,7 @@ export default defineTool({
         comfyuiVersion: null,
         pytorchVersion: null,
         devices: [],
-        message: redactSecrets(raw, []),
+        message: redactSecrets(raw, [secret]),
       };
     }
   },

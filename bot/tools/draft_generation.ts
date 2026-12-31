@@ -8,7 +8,7 @@ const inputSchema = z.object({
 });
 
 type DraftGenerationResult = {
-  status: "not_connected";
+  status: "draft";
   kind: "image" | "video";
   prompt: string;
   workflow: string | null;
@@ -17,17 +17,18 @@ type DraftGenerationResult = {
 
 export default defineTool({
   description:
-    "Check an image or video generation request. Does not connect to a server and does not generate media.",
+    "Record an image or video request when the user explicitly wants a draft and no generation. Does not contact ComfyUI, does not check whether the GPU is reachable, and does not generate media. Connectivity is comfy_ping only.",
   execution: "server",
   effect: "read",
   inputSchema,
   async execute({ kind, prompt, workflow }): Promise<DraftGenerationResult> {
     return {
-      status: "not_connected",
+      status: "draft",
       kind,
       prompt,
       workflow: workflow ?? null,
-      message: "ComfyUI is not connected. No image or video was generated.",
+      message:
+        "Draft recorded. ComfyUI was not queried and nothing was generated. This result says nothing about whether the GPU is reachable.",
     };
   },
 });
