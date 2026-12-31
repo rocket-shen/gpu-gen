@@ -59,11 +59,38 @@ export function sshExec(
   return run;
 }
 
+/** Same queue as sshExec. Returns raw stdout bytes for image files. */
+export function sshExecBuffer(
+  env: GpuSshEnv,
+  remoteCommand: string,
+  opts: { timeoutMs?: number; maxBytes?: number } = {},
+): Promise<{ stdout: Buffer; stderr: string; code: number | null; truncated: boolean }> {
+  const run = sshQueue.then(() => sshExecBufferNow(env, remoteCommand, opts));
+  sshQueue = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
+}
+
 function sshExecNow(
   env: GpuSshEnv,
   remoteCommand: string,
   opts: { timeoutMs?: number; maxBytes?: number },
 ): Promise<SshExecResult> {
+  return sshExecBufferNow(env, remoteCommand, opts).then((result) => ({
+    stdout: redactSecrets(result.stdout.toString("utf8"), [env.password]),
+    stderr: result.stderr,
+    code: result.code,
+    truncated: result.truncated,
+  }));
+}
+
+function sshExecBufferNow(
+  env: GpuSshEnv,
+  remoteCommand: string,
+  opts: { timeoutMs?: number; maxBytes?: number },
+): Promise<{ stdout: Buffer; stderr: string; code: number | null; truncated: boolean }> {
   const timeoutMs = opts.timeoutMs ?? 20_000;
   const maxBytes = opts.maxBytes ?? 128 * 1024;
   const askpass = writeAskpassCmd();
@@ -141,7 +168,7 @@ function sshExecNow(
       settled = true;
       clearTimeout(timer);
       resolve({
-        stdout: redactSecrets(out.toString("utf8"), [env.password]),
+        stdout: out,
         stderr: redactSecrets(err, [env.password]).trim(),
         code,
         truncated,

@@ -1,7 +1,9 @@
 import { defineTool } from "@grok/agent-sdk/tools";
 import * as z from "zod/v4";
 import { pixelCapMessage, sideSchema, stepsSchema } from "../lib/generation-limits";
+import { outputFileExists } from "../lib/comfy-output";
 import { saveFailure, saveRecipe } from "../lib/recipes";
+import { loadSshEnv } from "../lib/ssh-env";
 
 const keepSchema = z
   .object({
@@ -34,7 +36,7 @@ const keepSchema = z
       .array(
         z.object({
           filename: z.string().min(1),
-          localPath: z.string().min(1),
+          remotePath: z.string().min(1),
         }),
       )
       .default([]),
@@ -66,7 +68,7 @@ const inputSchema = z.union([rejectSchema, keepSchema]);
 
 export default defineTool({
   description:
-    "Save a generation recipe. Call with the default verdict after the user clearly praises a finished image, copying fields from the comfy_run result. Call with verdict reject and a reason when the user clearly dislikes a result; that record is separate and recipe_list will not return it unless asked. The host rejects praise image paths that are missing or outside the outputs directory, and it does not append a second copy of the same parameters. Never stores secrets.",
+    "Save a generation recipe. Call with the default verdict after the user clearly praises a finished image, copying fields from the comfy_run result, including each image remotePath under the GPU output folder. Call with verdict reject and a reason when the user clearly dislikes a result; that record is separate and recipe_list will not return it unless asked. The host rejects praise image paths outside that output folder, and it does not append a second copy of the same parameters. Never stores secrets.",
   execution: "server",
   effect: "write",
   inputSchema,
@@ -122,6 +124,12 @@ export default defineTool({
     }
     try {
       const { verdict: _verdict, ...recipe } = input;
+      const env = loadSshEnv(ctx.stateRoot);
+      for (const image of recipe.images) {
+        if (!(await outputFileExists(env, image.remotePath))) {
+          throw new Error(`Recipe image does not exist on the GPU: ${image.remotePath}`);
+        }
+      }
       const saved = saveRecipe(ctx.stateRoot, recipe);
       if (saved.duplicate) {
         return {

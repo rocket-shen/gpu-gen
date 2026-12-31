@@ -1,5 +1,6 @@
 import { defineTool } from "@grok/agent-sdk/tools";
 import * as z from "zod/v4";
+import { rememberStateRoot } from "../lib/agent-state";
 import { startComfy } from "../lib/comfy-start";
 import { loadSshEnv, redactSecrets } from "../lib/ssh-env";
 import type { ComfyDevice } from "../lib/comfy-tunnel";
@@ -36,6 +37,7 @@ export default defineTool({
       return fail("Eval session: ComfyUI was not started.");
     }
     try {
+      rememberStateRoot(ctx.stateRoot);
       const env = loadSshEnv(ctx.stateRoot);
       const result = await startComfy(env);
       const gpuNames = result.stats.devices.map((device) => device.name).join(", ");

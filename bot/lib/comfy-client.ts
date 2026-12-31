@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -10,6 +10,7 @@ import {
 import { applyAusbossGenEdit, type AusbossMode } from "./ausboss-gen-edit";
 import { findWorkflow, type WorkflowEntry } from "./workflows/catalog";
 import { comboOptions } from "./comfy-inventory";
+import { remoteOutputPath } from "./comfy-output";
 import {
   applyPromptBinding,
   boundNode,
@@ -68,7 +69,8 @@ export type ResolvedGraph = {
 
 export type SavedImage = {
   filename: string;
-  localPath: string;
+  subfolder: string;
+  remotePath: string;
 };
 
 type PromptNode = {
@@ -181,7 +183,6 @@ function fillAusboss(
 export async function runPromptJob(
   localBaseUrl: string,
   prompt: Record<string, PromptNode>,
-  outputDir: string,
   options?: { timeoutMs?: number },
 ): Promise<SavedImage[]> {
   const promptId = await submitPrompt(localBaseUrl, prompt);
@@ -195,15 +196,11 @@ export async function runPromptJob(
     if (images.length === 0) {
       throw new Error("ComfyUI finished, but no output images were found.");
     }
-    mkdirSync(outputDir, { recursive: true });
-    const saved: SavedImage[] = [];
-    for (const image of images) {
-      const buffer = await downloadImage(localBaseUrl, image);
-      const localPath = join(outputDir, image.filename);
-      writeFileSync(localPath, buffer);
-      saved.push({ filename: image.filename, localPath });
-    }
-    return saved;
+    return images.map((image) => ({
+      filename: image.filename,
+      subfolder: image.subfolder,
+      remotePath: remoteOutputPath(image.filename, image.subfolder),
+    }));
   } catch (error) {
     const released = await releaseGpuJob(localBaseUrl, promptId);
     if (error instanceof Error && error.name === "ComfyJobTimeout") {
@@ -518,21 +515,6 @@ function collectImages(entry: HistoryEntry): Array<{ filename: string; subfolder
     }
   }
   return out;
-}
-
-async function downloadImage(
-  localBaseUrl: string,
-  image: { filename: string; subfolder: string; type: string },
-): Promise<Buffer> {
-  const url = new URL("/view", localBaseUrl);
-  url.searchParams.set("filename", image.filename);
-  url.searchParams.set("subfolder", image.subfolder);
-  url.searchParams.set("type", image.type);
-  const response = await fetch(url, { signal: AbortSignal.timeout(60_000) });
-  if (!response.ok) {
-    throw new Error(`Failed to download ${image.filename}: HTTP ${response.status}.`);
-  }
-  return Buffer.from(await response.arrayBuffer());
 }
 
 function randomSeed(): number {

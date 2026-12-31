@@ -1,5 +1,6 @@
-import { appendFileSync, existsSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { appendFileSync, existsSync, readFileSync } from "node:fs";
+import { join, posix } from "node:path";
+import { COMFY_OUTPUT_ROOT } from "./comfy-output";
 
 export type SavedLora = {
   name: string;
@@ -27,7 +28,7 @@ export type Recipe = {
   scheduler: string;
   seed: number;
   loras: SavedLora[];
-  images: Array<{ filename: string; localPath: string }>;
+  images: Array<{ filename: string; remotePath: string; localPath?: string }>;
 };
 
 export type FailedRecipe = {
@@ -78,23 +79,17 @@ export function saveRecipe(
 }
 
 function assertRecipeImages(
-  stateRoot: string,
-  images: Array<{ filename: string; localPath: string }>,
+  _stateRoot: string,
+  images: Array<{ filename: string; remotePath: string }>,
 ): void {
-  if (images.length === 0) return;
-  const root = resolve(join(dirname(stateRoot), "outputs"));
-  if (!existsSync(root) || !statSync(root).isDirectory()) {
-    throw new Error(`Recipe images must live in ${root}, and that directory does not exist.`);
-  }
-  const realRoot = realpathSync(root);
+  const prefix = `${COMFY_OUTPUT_ROOT}/`;
   for (const image of images) {
-    if (!existsSync(image.localPath) || !statSync(image.localPath).isFile()) {
-      throw new Error(`Recipe image does not exist: ${image.localPath}`);
+    const remotePath = posix.normalize(image.remotePath);
+    if (!remotePath.startsWith(prefix) || remotePath.split("/").includes("..")) {
+      throw new Error(`Recipe image must stay inside ${COMFY_OUTPUT_ROOT}: ${image.remotePath}`);
     }
-    const realFile = realpathSync(image.localPath);
-    const rel = relative(realRoot, realFile);
-    if (rel === "" || rel.startsWith("..") || isAbsolute(rel)) {
-      throw new Error(`Recipe image is outside the outputs directory: ${image.localPath}`);
+    if (posix.basename(remotePath) !== image.filename) {
+      throw new Error(`Recipe image filename does not match ${image.remotePath}.`);
     }
   }
 }
