@@ -88,11 +88,13 @@ function renderGallery(
   base: string,
 ): string {
   const cards = images
-    .map((image) => {
+    .map((image, index) => {
       const links = outputLinks(image, base);
       const label = escapeHtml(image.subfolder ? `${image.subfolder}/${image.filename}` : image.filename);
       return `<figure>
-  <a href="${escapeHtml(links.viewUrl)}"><img src="${escapeHtml(links.viewUrl)}" alt="${label}"></a>
+  <button type="button" class="thumb" data-index="${index}" data-view="${escapeHtml(links.viewUrl)}" data-label="${label}">
+    <img src="${escapeHtml(links.viewUrl)}" alt="${label}" loading="lazy" decoding="async">
+  </button>
   <figcaption>${label}</figcaption>
   <p><a href="${escapeHtml(links.downloadUrl)}">下载</a></p>
   <button type="button" data-filename="${escapeHtml(image.filename)}" data-subfolder="${escapeHtml(image.subfolder)}" onclick="removeImage(this)">删除</button>
@@ -105,16 +107,65 @@ function renderGallery(
 <style>
 body{font-family:sans-serif;margin:24px;background:#111;color:#eee}
 main{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px}
-img{width:100%;height:180px;object-fit:contain;background:#000}
+figure img{width:100%;height:180px;object-fit:contain;background:#000}
 figure{margin:0;padding:8px;background:#1c1c1c}
-a{color:#9cf} button{margin-top:4px}
+.thumb{display:block;width:100%;padding:0;border:0;background:transparent;cursor:pointer}
+a{color:#9cf} figure button{margin-top:4px}
+#lightbox{position:fixed;inset:0;background:rgba(0,0,0,.92);display:none;align-items:center;justify-content:center;z-index:10}
+#lightbox.open{display:flex}
+#lightbox img{max-width:86vw;max-height:92vh;object-fit:contain}
+#lightbox .side{position:absolute;top:0;bottom:0;width:28%;border:0;background:transparent;color:#fff;font-size:48px;cursor:pointer}
+#lightbox .side.prev{left:0}
+#lightbox .side.next{right:0}
+#lightbox .caption{position:absolute;left:0;right:0;bottom:12px;text-align:center;color:#ddd;pointer-events:none}
 </style></head>
 <body>
 <h1>GPU 上的 output</h1>
 <p>${escapeHtml("/root/autodl-tmp/ComfyUI/output")}，共 ${images.length} 张。</p>
 ${note}
 <main>${cards || "<p>这个文件夹里还没有图片。</p>"}</main>
+<div id="lightbox" hidden>
+  <button type="button" class="side prev" aria-label="上一张" onclick="stepImage(-1)">‹</button>
+  <img id="lightbox-img" alt="">
+  <button type="button" class="side next" aria-label="下一张" onclick="stepImage(1)">›</button>
+  <p class="caption" id="lightbox-caption"></p>
+</div>
 <script>
+const thumbs = Array.from(document.querySelectorAll(".thumb"));
+const lightbox = document.getElementById("lightbox");
+const lightboxImg = document.getElementById("lightbox-img");
+const lightboxCaption = document.getElementById("lightbox-caption");
+let currentIndex = 0;
+thumbs.forEach((thumb) => {
+  thumb.addEventListener("click", () => openImage(Number(thumb.getAttribute("data-index") || "0")));
+});
+function openImage(index) {
+  if (!thumbs.length) return;
+  currentIndex = (index + thumbs.length) % thumbs.length;
+  const thumb = thumbs[currentIndex];
+  lightboxImg.src = thumb.getAttribute("data-view") || "";
+  lightboxImg.alt = thumb.getAttribute("data-label") || "";
+  lightboxCaption.textContent = thumb.getAttribute("data-label") || "";
+  lightbox.hidden = false;
+  lightbox.classList.add("open");
+}
+function closeImage() {
+  lightbox.classList.remove("open");
+  lightbox.hidden = true;
+  lightboxImg.removeAttribute("src");
+}
+function stepImage(delta) {
+  openImage(currentIndex + delta);
+}
+lightbox.addEventListener("click", (event) => {
+  if (event.target === lightbox) closeImage();
+});
+document.addEventListener("keydown", (event) => {
+  if (!lightbox.classList.contains("open")) return;
+  if (event.key === "Escape") closeImage();
+  if (event.key === "ArrowLeft") stepImage(-1);
+  if (event.key === "ArrowRight") stepImage(1);
+});
 async function removeImage(button) {
   const filename = button.getAttribute("data-filename") || "";
   const subfolder = button.getAttribute("data-subfolder") || "";

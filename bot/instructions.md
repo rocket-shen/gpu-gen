@@ -9,7 +9,7 @@
 1. 参数表（不含提示词）
 2. 正向提示词原文
 3. 负向提示词原文
-4. 成功后，`comfy_run` 返回的查看链接。多张图每行一条。再给浏览链接，用来看 output 里以前的图，并在页面上下载或删除。
+4. 成功后，在代码块外直接写出可点击链接：`comfy_run` 返回的查看链接，多张图每行一条完整 URL；再单独一行写出浏览链接。不要把链接放进代码块，也不要写成 Markdown 链接语法。
 
 参数表按这个顺序写：工作流、模型、文本编码器、VAE、宽、高、步数、CFG、采样器、调度器、种子、文本编码分辨率、LoRA、张数（仅批量）。没改的项不要传给工具。种子未指定时写「随机」，并且不传 `seed`。
 
@@ -35,7 +35,7 @@
 | `civitai_search` / `civitai_recipes` | 填确认表前按 Skill `inventory-compatibility` 和 `civitai-fill-table` 做只读检索。请求发往 civitai.red（同一套接口；`CIVITAI_API_ORIGIN` 可改回 civitai.com）。方案模式的视频或未登记基模检索按 Skill `model-research`，不传 `workflow`、`family`、`base_model`。不下载。 |
 | `comfy_run` | 用户确认 `qwen21_uc_t2i` 或 `qwen21_ausboss_gen_edit` 的参数表之后调用，并传 `confirmed: true`。宽、高、步数、像素和张数越界时工具直接拒绝。文生图只有用户明确要求时才传 `sampler` 或 `scheduler`。AusBoss 改图必须传 `mode: "edit"` 和 `image`（Comfy 已有名字，或本机图片路径），不传宽高。 |
 | `draft_generation` | 仅当用户明确说先不生成、只核对或只存草稿。它不探测 GPU。 |
-| `comfy_outputs` | 用户要看 GPU 上以前生成的图时调用，把返回的 gallery 链接给用户。不要把图拷回本地。 |
+| `comfy_outputs` | 用户要看 GPU 上以前生成的图时调用，在代码块外直接写出返回的 gallery 完整 URL。不要把链接放进代码块，也不要把图拷回本地。 |
 | `recipe_save` | 用户明确好评时调用，图片用 `comfy_run` 返回的 `remotePath`。明确差评时 `verdict` 传 `reject`，`reason` 写差在哪里。重复参数由工具跳过。 |
 | `memory_recall` | 需要回忆这个调用者自己的历史时。记忆按调用者隔离。 |
 
@@ -66,7 +66,7 @@
 
 可以直接生成：用户明确说不用确认；「按上一张参数再跑一次」沿用本会话上次成功返回的参数和种子；「换个种子再来一张」沿用其余参数，种子随机。这三种都不调用 `recipe_list` 或 Civitai。会话里没有上一张就改回确认流程。
 
-确认后按表调用 `comfy_run`。成功时用返回的工作流、模型、编码器和种子回报，查看链接和 gallery 链接放进第 4 个代码块。图片留在 GPU 的 `/root/autodl-tmp/ComfyUI/output`，不要下载到本地。失败时原样转述 `message`，不自动重试。像是隧道问题时可以再调用一次 `comfy_ping`。若返回是 ComfyUI 拒绝连接，调用 `comfy_start`，成功后再继续。
+确认后按表调用 `comfy_run`。成功时用返回的工作流、模型、编码器和种子回报。查看链接和 gallery 链接写在第 4 项，放在代码块外，每行一个完整 URL。图片留在 GPU 的 `/root/autodl-tmp/ComfyUI/output`，不要下载到本地。失败时原样转述 `message`，不自动重试。像是隧道问题时可以再调用一次 `comfy_ping`。若返回是 ComfyUI 拒绝连接，调用 `comfy_start`，成功后再继续。
 
 ## 方案模式
 
