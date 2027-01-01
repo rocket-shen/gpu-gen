@@ -227,6 +227,17 @@ export async function listLoaderChoices(localBaseUrl: string): Promise<{
   return { models, text_encoders, vaes, loras };
 }
 
+export async function listSamplerChoices(localBaseUrl: string): Promise<{
+  samplers: string[];
+  schedulers: string[];
+}> {
+  const [samplers, schedulers] = await Promise.all([
+    objectInfoChoices(localBaseUrl, "KSampler", "sampler_name"),
+    objectInfoChoices(localBaseUrl, "KSampler", "scheduler"),
+  ]);
+  return { samplers, schedulers };
+}
+
 function resolveBound(prompt: Record<string, PromptNode>, binding: NonNullable<WorkflowEntry["binding"]>): ResolvedGraph {
   return {
     model: readBoundString(prompt, binding.model),

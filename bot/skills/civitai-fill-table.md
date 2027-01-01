@@ -14,13 +14,13 @@ description: 在 recipe_list 之后、填写确认参数表之前，调用 civit
 2. 调用 `recipe_list`。
 3. 调用 `civitai_search`。当前工作流传 `workflow: qwen21_uc_t2i`（或 `family: qwen-image`）。`query` 用用户要找的模型、LoRA 或题材短词，不要把整段提示词当查询。需要 LoRA 时 `types` 传 `["LORA"]`，需要底模时传 `["Checkpoint"]`。把第 1 步收集的真实文件名作为 `local_files`。
 4. 只保留 `family` 为 `qwen-image` 且 `adoptable: true` 的版本。对其 `model_version_id` 调用 `civitai_recipes`（同样带上 `workflow` 和 `local_files`）。优先选有本地 exact 或 fuzzy 文件的版本。
-5. 填写参数表，然后停。本阶段不调用 `comfy_run`。用户已说不用确认时，检索完成后再按确认表提交。
+5. 调用 `param_form` 提交拟定参数，然后停。本阶段不调用 `comfy_run`。用户已说不用确认时，检索完成后再按拟定参数提交。
 
 视频、改图或未登记基模：不要用这两个工具填确认表。改走 Skill `feasibility-plan`。检索放在 Skill `model-research`，且不传 `workflow`、`family`、`base_model`。
 
 ## 和本地配方合并
 
-- 提示词以本轮用户描述为准。只有用户明确要求采用某条 Civitai 提示词或风格时，才把该提示词放进代码块 2，并说明来源。
+- 提示词以本轮用户描述为准。只有用户明确要求采用某条 Civitai 提示词或风格时，才把该提示词传给 `param_form`，并说明来源。
 - 同一工作流的本地好评配方优先于 Civitai 的步数、CFG、尺寸和 LoRA。没有可复用的本地配方时，才采用 `compatible: true` 的 Civitai 数值。
 - 种子默认仍写「随机」，不传 `seed`。只有用户要求复现那张图时才使用返回的种子。
 - 采样器和调度器默认保持模板的 `er_sde` / `beta`，不传给工具。只有用户本轮明确要求更换时才改其中一项，并且名字来自本机 KSampler 选项。可以在表后说明参考图用过别的采样器，但没有采用。
