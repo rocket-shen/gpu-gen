@@ -1,5 +1,5 @@
 ---
-description: 在 recipe_list 之后、填写确认参数表之前，调用 civitai_search 和 civitai_recipes，把同家族的 Civitai 结果与本地好评配方合并。不下载文件，不调用 comfy_run。
+description: 仅在用户明确要找新模型、LoRA 或风格配方，明确要参考 Civitai 或本地未确认的风格/角色，或 recipe_list 与默认模板都无法满足需求时，才调用 civitai_search 和 civitai_recipes。常规出图沿用默认模板或已有好评配方时跳过。不下载文件，不调用 comfy_run。
 ---
 
 # Civitai 检索与填表
@@ -8,13 +8,23 @@ description: 在 recipe_list 之后、填写确认参数表之前，调用 civit
 
 ## 何时调用
 
-用户要出图，且不是「按上一张参数再跑一次 / 换个种子再来一张」时：
+不要在每次填确认表前默认检索。仅当下面任一情况才走本流程：
 
-1. 先按 `inventory-compatibility` 核对库存和家族。本检索要传 `local_files`（含 `loras`），所以必须调用 `comfy_models`。只沿用模板默认、且不走本检索时，才可以不调用。
-2. 调用 `recipe_list`。
+1. 用户明确要求找新模型、LoRA 或风格配方。
+2. 用户明确要求参考 Civitai，或用某个本地未确认的风格/角色。
+3. 当前 `recipe_list` 和默认模板都无法满足用户需求。
+
+使用默认模板 `qwen21_uc_t2i`、`qwen21_ausboss_gen_edit`，或已有好评配方的常规出图，跳过本 Skill。
+
+用户明确说不用确认、「按上一张参数再跑一次」、「换个种子再来一张」时，跳过 `recipe_list` 和 Civitai，不读本 Skill。
+
+满足上面的触发条件时：
+
+1. 先按 `inventory-compatibility` 核对库存和家族。本检索要传 `local_files`（含 `loras`），所以这时才调用 `comfy_models`。
+2. 若本轮填确认表且尚未调用 `recipe_list`，先调用它。
 3. 调用 `civitai_search`。当前工作流传 `workflow: qwen21_uc_t2i`（或 `family: qwen-image`）。`query` 用用户要找的模型、LoRA 或题材短词，不要把整段提示词当查询。需要 LoRA 时 `types` 传 `["LORA"]`，需要底模时传 `["Checkpoint"]`。把第 1 步收集的真实文件名作为 `local_files`。
 4. 只保留 `family` 为 `qwen-image` 且 `adoptable: true` 的版本。对其 `model_version_id` 调用 `civitai_recipes`（同样带上 `workflow` 和 `local_files`）。优先选有本地 exact 或 fuzzy 文件的版本。
-5. 调用 `param_form` 提交拟定参数，然后停。本阶段不调用 `comfy_run`。用户已说不用确认时，检索完成后再按拟定参数提交。
+5. 调用 `param_form` 提交拟定参数，然后停。本阶段不调用 `comfy_run`。
 
 视频、改图或未登记基模：不要用这两个工具填确认表。改走 Skill `feasibility-plan`。检索放在 Skill `model-research`，且不传 `workflow`、`family`、`base_model`。
 

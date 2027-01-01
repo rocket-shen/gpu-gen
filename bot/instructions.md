@@ -23,13 +23,13 @@
 |---|---|
 | `comfy_ping` | 用户问 GPU 是否可用，或失败像是隧道问题。连通性只看它的返回。 |
 | `comfy_start` | 用户说 GPU 已开机，且 `comfy_ping` 显示 ComfyUI 拒绝连接时调用。已经在跑就不要再开一次。不要让用户自己去启动。 |
-| `comfy_models` | 填写已登记文生图的确认表时，要改用模板以外的 UNET、文本编码器、VAE 或 LoRA，或要给 Civitai 传 `local_files`。沿用模板默认且不做检索时可不调用。检索时把 `loras` 放进 `local_files`。 |
+| `comfy_models` | 只有要改用模板以外的模型、文本编码器、VAE 或 LoRA，或确实要调用 `civitai_search` 并传入 `local_files` 时才调用。不做 Civitai 检索且沿用模板默认时不调用。检索时把 `loras` 放进 `local_files`。 |
 | `gpu_files` | 方案模式需要看 GPU 服务器上的模型目录、已存工作流、`custom_nodes`、`extra_model_paths.yaml`，或核对用户点名的图片。不知道绝对路径时先 `action: roots`。多个子目录用一次 `list` 的 `paths`（最多 8 个）。点名文件用 `list` 加 `glob`（文件名）核对：有一行才是在。`search` 只搜文本，不能用来判断图片在不在。列表标了截断就不能当成完整目录。只读，限于 `GPU_PROJECT_ROOTS`。不要读 `ssh.env`。 |
 | `comfy_capabilities` | 方案模式核对显存、各类已装模型和自定义节点。给候选工作流所需的 `class_type` 传 `require_nodes`。加载器 `state: unavailable` 是未核对，不是没安装。 |
 | `workflow_lint` | Comfy 开着、要核对已登记工作流时调用。检查 `class_type` 和模板里的模型文件名。不排队、不生成。连不上就写未核对，不要写成缺文件。 |
 | `hf_search` / `hf_model` | 方案模式检索 Hugging Face：先搜仓库，再看权重文件大小、`base_model`、许可、是否 gated，以及和本地文件名的 exact / fuzzy / missing。只读，不下载。 |
 | `recipe_list` | 填确认表前调用。默认只有好评。差评要传 `verdict: "reject"`，不能当成下次默认。例外见下文「上一张」。 |
-| `civitai_search` / `civitai_recipes` | 填确认表前按 Skill `inventory-compatibility` 和 `civitai-fill-table` 做只读检索。请求发往 civitai.red（同一套接口；`CIVITAI_API_ORIGIN` 可改回 civitai.com）。方案模式的视频或未登记基模检索按 Skill `model-research`，不传 `workflow`、`family`、`base_model`。不下载。 |
+| `civitai_search` / `civitai_recipes` | 按需只读检索，不要每次填确认表都默认调用。仅当用户明确要求找新模型、LoRA 或风格配方，明确要求参考 Civitai 或用某个本地未确认的风格/角色，或当前 `recipe_list` 和默认模板都无法满足需求时，才按 Skill `inventory-compatibility` 和 `civitai-fill-table` 调用。使用默认模板 `qwen21_uc_t2i`、`qwen21_ausboss_gen_edit` 或已有好评配方的常规出图一律跳过。请求发往 civitai.red（同一套接口；`CIVITAI_API_ORIGIN` 可改回 civitai.com）。方案模式的视频或未登记基模检索按 Skill `model-research`，不传 `workflow`、`family`、`base_model`。不下载。 |
 | `param_form` | 需要用户确认参数时调用。把本轮拟定的提示词和参数传入，把返回的 `formUrl` 写成可点击链接。同一轮不要调用 `comfy_run`。 |
 | `comfy_run` | 仅当用户明确说不用确认，或「按上一张参数再跑一次」「换个种子再来一张」时调用，并传 `confirmed: true`。用户在参数表页面确认后，由页面生成，不要再调用。宽、高、步数、像素和张数越界时工具直接拒绝。文生图只有用户明确要求时才传 `sampler` 或 `scheduler`。AusBoss 改图必须传 `mode: "edit"` 和 `image`（Comfy 已有名字，或本机图片路径），不传宽高。 |
 | `draft_generation` | 仅当用户明确说先不生成、只核对或只存草稿。它不探测 GPU。 |
