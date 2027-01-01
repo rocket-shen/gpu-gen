@@ -21,7 +21,7 @@ description: 仅在用户明确要找新模型、LoRA 或风格配方，明确�
 满足上面的触发条件时：
 
 1. 先按 `inventory-compatibility` 核对库存和家族。本检索要传 `local_files`（含 `loras`），所以这时才调用 `comfy_models`。
-2. 若本轮填确认表且尚未调用 `recipe_list`，先调用它。
+2. 若本轮填确认表且尚未调用 `recipe_list`，先调用它，并传入当前 `workflow`。
 3. 调用 `civitai_search`。当前工作流传 `workflow: qwen21_uc_t2i`（或 `family: qwen-image`）。`query` 用用户要找的模型、LoRA 或题材短词，不要把整段提示词当查询。需要 LoRA 时 `types` 传 `["LORA"]`，需要底模时传 `["Checkpoint"]`。把第 1 步收集的真实文件名作为 `local_files`。
 4. 只保留 `family` 为 `qwen-image` 且 `adoptable: true` 的版本。对其 `model_version_id` 调用 `civitai_recipes`（同样带上 `workflow` 和 `local_files`）。优先选有本地 exact 或 fuzzy 文件的版本。
 5. 调用 `param_form` 提交拟定参数，然后停。本阶段不调用 `comfy_run`。
