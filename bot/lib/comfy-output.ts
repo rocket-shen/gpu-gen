@@ -101,24 +101,34 @@ export async function readOutputImage(
 }
 
 export async function deleteOutputImage(env: GpuSshEnv, filename: string, subfolder: string): Promise<void> {
-  const remotePath = remoteOutputPath(filename, subfolder);
+  await deleteOutputImages(env, [{ filename, subfolder }]);
+}
+
+export async function deleteOutputImages(
+  env: GpuSshEnv,
+  images: Array<{ filename: string; subfolder: string }>,
+): Promise<void> {
+  if (images.length === 0) throw new Error("No images selected.");
+  const targets = images.map((image) => remoteOutputPath(image.filename, image.subfolder));
   const script = [
-    "import os,sys",
+    "import os,sys,json",
     `root=os.path.realpath(${JSON.stringify(COMFY_OUTPUT_ROOT)})`,
-    `target=os.path.realpath(${JSON.stringify(remotePath)})`,
-    "if target!=root and not target.startswith(root+os.sep):",
-    "    sys.exit('outside')",
-    "if not os.path.isfile(target):",
-    "    sys.exit('missing')",
-    "os.remove(target)",
+    `targets=json.loads(${JSON.stringify(JSON.stringify(targets))})`,
+    "for raw in targets:",
+    "    target=os.path.realpath(raw)",
+    "    if target!=root and not target.startswith(root+os.sep):",
+    "        sys.exit('outside')",
+    "    if not os.path.isfile(target):",
+    "        sys.exit('missing')",
+    "    os.remove(target)",
     "print('DELETED')",
   ].join("\n");
   const result = await sshExec(env, `/root/miniconda3/bin/python - <<'PY'\n${script}\nPY`, {
-    timeoutMs: 20_000,
+    timeoutMs: 30_000,
     maxBytes: 4_096,
   });
   if (result.code !== 0 || !result.stdout.includes("DELETED")) {
-    throw new Error(result.stderr || result.stdout || `${filename} was not deleted.`);
+    throw new Error(result.stderr || result.stdout || "Selected images were not deleted.");
   }
 }
 
